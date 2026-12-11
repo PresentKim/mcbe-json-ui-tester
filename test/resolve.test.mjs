@@ -112,8 +112,16 @@ test("a $ variable holding '#name' makes a binding expression (CN-17)", () => {
   assert.equal(buildTree(cat, 'n.r').tree.props.bindings[0].binding_name, '(not #is_selected)');
 });
 
-test('a definition based on itself reports a cycle instead of throwing', () => {
+test('a definition based on itself reads as having no base, as vanilla furnace_pocket.inventory_half_screen does', () => {
   const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({ namespace: 'n', 'r@n.r': { type: 'panel' } }) })]);
+  const { tree, diags } = buildTree(cat, 'n.r');
+  assert.equal(tree.props.type, 'panel');
+  assert.ok(!diags.some((d) => d.level === 'error'));
+  assert.ok(diags.some((d) => /inherits itself/.test(d.msg)));
+});
+
+test('a longer inheritance cycle reports a cycle instead of throwing', () => {
+  const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({ namespace: 'n', 'r@n.s': { type: 'panel' }, 's@n.r': {} }) })]);
   const { diags } = buildTree(cat, 'n.r');
   assert.ok(diags.some((d) => /Inheritance cycle/.test(d.msg)));
 });

@@ -79,6 +79,10 @@ export function flatten(cat, id, diag, scope, seen = new Set()) {
       if (typeof v !== 'string') { diag('warn', t('@{base}: the variable base is not a string [CN-25]', { base: baseId }), id); baseId = null; }
       else baseId = qualify(v.replace(/^@/, ''), def.ns);
     }
+    // vanilla 1.26.70.3 furnace_screen_pocket.json declares inventory_half_screen@furnace_pocket.inventory_half_screen,
+    // and the client still shows that screen with the definition's own properties: a base that names the definition
+    // itself reads as no base. Not yet measured in isolation; a longer cycle stays an error.
+    if (baseId === id) { diag('info', t('{id} inherits itself; the client shows it as if it had no base', { id }), id); baseId = null; }
     if (baseId) {
       base = flatten(cat, baseId, diag, scope, seen);
       if (!base) diag('error', `UI control reference not found: '${baseId}'`, id);

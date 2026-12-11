@@ -19,6 +19,44 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # Every vanilla screen through the tester. Vanilla loads in the client, so a finding that isn't in the baseline is
+  # a place where a change made the tester disagree with the client.
+  vanilla:
+    runs-on: ubuntu-latest
+    env:
+      SAMPLES_COMMIT: 8f675ac1018d3c170a8cc1027421275c7867ad2b # bedrock-samples v1.26.70.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the vanilla UI files
+        run: |
+          git init -q samples && cd samples
+          git remote add origin https://github.com/Mojang/bedrock-samples.git
+          git sparse-checkout set resource_pack/ui
+          git fetch -q --depth 1 --filter=blob:none origin "$SAMPLES_COMMIT"
+          git checkout -q FETCH_HEAD
+      - run: node tools/vanilla-sweep.mjs samples/resource_pack --baseline test/baselines/vanilla-1.26.70.3-desktop.json
+      - run: node tools/vanilla-sweep.mjs samples/resource_pack --platform pocket --baseline test/baselines/vanilla-1.26.70.3-pocket.json
+
+  # The rules the tester cites have to stay rules of the guide in bedrock-research.
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get bedrock-research
+        id: research
+        continue-on-error: true
+        run: git clone -q --depth 1 https://github.com/PresentKim/bedrock-research.git research
+      - if: steps.research.outcome == 'success'
+        run: node tools/sync-rules.mjs research --check
+      - if: steps.research.outcome != 'success'
+        run: echo "::warning::Could not clone bedrock-research, so the rule snapshot was not compared"
+
   pages:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
