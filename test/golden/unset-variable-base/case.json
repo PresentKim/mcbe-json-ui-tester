@@ -1,0 +1,8 @@
+{
+ "what": "A child whose base is a variable that nothing sets (vanilla sign.sign_screen uses $sign_text_multiline, set by the screen controller).",
+ "root": "golden_unset_variable_base.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": []
+}

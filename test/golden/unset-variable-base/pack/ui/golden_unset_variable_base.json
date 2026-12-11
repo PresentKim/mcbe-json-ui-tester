@@ -1,0 +1,25 @@
+{
+ "namespace": "golden_unset_variable_base",
+ "root": {
+  "type": "panel",
+  "size": [
+   100,
+   20
+  ],
+  "controls": [
+   {
+    "child@$golden_unset_base": {}
+   },
+   {
+    "after": {
+     "type": "label",
+     "text": "after unset base drawn",
+     "size": [
+      100,
+      10
+     ]
+    }
+   }
+  ]
+ }
+}

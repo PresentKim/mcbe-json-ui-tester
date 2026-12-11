@@ -1,0 +1,23 @@
+{
+ "namespace": "golden_missing_base",
+ "root": {
+  "type": "panel",
+  "size": [
+   100,
+   20
+  ],
+  "controls": [
+   {
+    "shown@golden_missing_base.lbl": {}
+   }
+  ]
+ },
+ "lbl@golden_missing_base.nowhere": {
+  "type": "label",
+  "text": "missing base drawn",
+  "size": [
+   100,
+   10
+  ]
+ }
+}
