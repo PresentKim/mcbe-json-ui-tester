@@ -67,3 +67,10 @@ test('the engine globals and safe zone sizes are set for a desktop client', () =
   for (const k of ['$education_edition', '$osx_edition', '$is_editor_mode_enabled', '$is_on_3p_server', '$trial']) assert.equal(typeof PLATFORMS.desktop[k], 'boolean', k);
   assert.deepEqual(PLATFORMS.desktop.$top_vertical_safezone_size, ['100%', 0]);
 });
+
+test('a finding that vanilla alone also gives is marked vanilla, one for one', async () => {
+  const { markOrigin } = await import('../src/engine/origin.js');
+  const v = { level: 'warn', msg: 'm', where: 'a/b' };
+  const found = markOrigin([{ ...v }, { ...v }, { level: 'error', msg: 'x', where: 'a' }], [{ ...v }]);
+  assert.deepEqual(found.map((d) => d.origin), ['vanilla', 'pack', 'pack']);
+});

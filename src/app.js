@@ -7,7 +7,8 @@ import { createMeasure } from './engine/font.js';
 import { parseLang } from './engine/lang.js';
 import { parseGeometryFiles } from './engine/geometry.js';
 import { evaluate, show, fromJson, lintExpression } from './engine/expr.js';
-import { serverFormHost, hudHost, chestHost, mergeHost, PLATFORMS, SCREENS } from './engine/host.js';
+import { serverFormHost, hudHost, chestHost, mergeHost, PLATFORMS, SCREENS, SCREEN_VARS } from './engine/host.js';
+import { markOrigin } from './engine/origin.js';
 import { renderTree, stagePoint } from './render.js';
 import { SAMPLE_PACK, SAMPLE_FORM } from '../samples/sample-pack.js';
 import { t, setLocale, getLocale, LOCALES } from './i18n.js';
@@ -401,6 +402,7 @@ function rebuild() {
   if (!state.packs.length) { state.tree = null; renderAll(); return; }
   const t0 = performance.now();
   state.cat = buildCatalog(state.packs, opts());
+  state.vanillaBase = null;
   const host = readHost();
   const ref = $('rootRef').value.trim();
   if (!state.cat.defs.has(ref)) {
@@ -409,7 +411,7 @@ function rebuild() {
     renderAll();
     return;
   }
-  const { tree, diags } = buildTree(state.cat, ref, { platform: PLATFORMS[$('platform').value], hostVars: host.hostVars });
+  const { tree, diags } = buildTree(state.cat, ref, { platform: PLATFORMS[$('platform').value], hostVars: screenVars(ref, host) });
   state.tree = tree;
   state.buildDiags = diags;
   state.session = new Session(state.cat, tree, opts());
@@ -712,33 +714,75 @@ function renderDetails() {
   sec(t('Diagnostics'), [...(n.diags || []), ...(n.bindDiags || [])].map((d) => [d.level, d.msg]));
 }
 
-function renderDiags() {
-  const ul = $('diagList');
-  ul.textContent = '';
+// Screen-only variables the client's screen controller sets, under the host's own.
+function screenVars(ref, host) {
+  return { ...(SCREEN_VARS[ref] || {}), ...(host.hostVars || {}) };
+}
+
+// Every finding of one build, in the order the Diagnostics tab lists them.
+function collectFindings(cat, buildDiags, tree) {
   const all = [];
-  for (const d of state.cat?.diags || []) all.push({ ...d });
-  for (const d of state.buildDiags) all.push({ ...d });
-  if (state.tree) {
+  for (const d of cat?.diags || []) all.push({ ...d });
+  for (const d of buildDiags) all.push({ ...d });
+  if (tree) {
     const laid = [];
-    walk(state.tree, (n) => { if (n.rect) laid.push(n); });
+    walk(tree, (n) => { if (n.rect) laid.push(n); });
     for (const { node, by } of findOcclusions(laid)) {
       all.push({ level: 'warn', msg: t('Label "{text}" (layer {layer}) is covered by image {by} on a higher layer ({byLayer}) [LAY-18]', { text: String(node.eff.text).slice(0, 20), layer: node.layerAbs, by: by.name, byLayer: by.layerAbs }), where: pathOf(node), uid: node.uid });
     }
     for (const { node, level, msg } of [...findRendererIssues(laid), ...findLayoutIssues(laid)]) all.push({ level, msg, where: pathOf(node), uid: node.uid });
+    walk(tree, (n) => {
+      for (const d of n.bindDiags || []) all.push({ ...d, uid: n.uid });
+      for (const d of n.diags || []) if (d.level === 'info') all.push({ ...d, where: pathOf(n), uid: n.uid });
+    }, true);
   }
-  if (state.tree) walk(state.tree, (n) => {
-    for (const d of n.bindDiags || []) all.push({ ...d, uid: n.uid });
-    for (const d of n.diags || []) if (d.level === 'info') all.push({ ...d, where: pathOf(n), uid: n.uid });
-  }, true);
+  return all;
+}
+
+// The same screen built from vanilla alone, so the list can tell vanilla's own problems from the pack's. Kept until
+// the packs, the screen or the host change.
+function vanillaFindings() {
+  const vanilla = state.packs.filter((p) => p.vanilla);
+  if (!vanilla.length || vanilla.length === state.packs.length || !state.tree) return null;
+  const host = readHost();
+  const ref = $('rootRef').value.trim();
+  const key = JSON.stringify([vanilla.map((p) => p.name), ref, $('platform').value, $('mode').value, host.hostVars, screenSize(), state.session?.runCount]);
+  if (state.vanillaBase?.key === key) return state.vanillaBase.findings;
+  let findings = [];
+  try {
+    const cat = buildCatalog(vanilla, opts());
+    findings = collectFindings(cat, [], null); // vanilla's own file problems, even for a screen only the pack has
+    if (cat.defs.has(ref)) {
+      const { tree, diags } = buildTree(cat, ref, { platform: PLATFORMS[$('platform').value], hostVars: screenVars(ref, host) });
+      const session = new Session(cat, tree, opts());
+      session.anim.textureSize = animTextureSize;
+      for (let i = 0; i < (state.session?.runCount || 1); i++) session.run(host);
+      layoutTree(tree, screenSize(), layoutOpts());
+      findings = collectFindings(cat, diags, tree);
+    }
+  } catch { findings = []; }
+  state.vanillaBase = { key, findings };
+  return findings;
+}
+
+function renderDiags() {
+  const ul = $('diagList');
+  ul.textContent = '';
+  const all = collectFindings(state.cat, state.buildDiags, state.tree);
+  const base = vanillaFindings();
+  if (base) markOrigin(all, base);
   const seen = new Set();
   const list = all.filter((d) => {
     const k = d.level + d.msg + d.where;
     if (seen.has(k)) return false;
     seen.add(k);
-    return $('diagInfo').checked || d.level !== 'info';
+    return ($('diagInfo').checked || d.level !== 'info') && ($('diagVanilla').checked || d.origin !== 'vanilla');
   });
-  const errs = list.filter((d) => d.level === 'error').length;
-  $('diagCount').textContent = String(list.length);
+  const own = list.filter((d) => d.origin !== 'vanilla');
+  const errs = own.filter((d) => d.level === 'error').length;
+  const hidden = all.filter((d) => d.origin === 'vanilla' && ($('diagInfo').checked || d.level !== 'info')).length;
+  $('diagVanillaCount').textContent = base ? t('{count} from vanilla alone', { count: hidden }) : '';
+  $('diagCount').textContent = String(own.length);
   $('diagCount').classList.toggle('err', errs > 0);
   for (const d of list) {
     const li = document.createElement('li');
@@ -747,6 +791,7 @@ function renderDiags() {
     li.querySelector('.lv').classList.add(d.level);
     li.querySelector('.m').textContent = d.msg;
     li.querySelector('.where').textContent = d.where || '';
+    if (d.origin === 'vanilla') { li.classList.add('vanilla'); li.title = t('Vanilla alone gives this too, so the client logs it with or without your pack'); }
     if (d.uid) li.onclick = () => { pick(d.uid); showTab('inspect'); };
     ul.append(li);
   }
@@ -796,6 +841,7 @@ $('screenSize').addEventListener('change', () => { if (state.tree) { layoutTree(
 for (const id of ['outlines', 'showHidden']) $(id).addEventListener('change', renderStage);
 $('zoom').addEventListener('input', () => { $('zoomVal').textContent = `${$('zoom').value}×`; renderStage(); });
 $('diagInfo').addEventListener('change', renderDiags);
+$('diagVanilla').addEventListener('change', renderDiags);
 
 // narrow screens: fit the stage width
 if (window.innerWidth < 1100) {
