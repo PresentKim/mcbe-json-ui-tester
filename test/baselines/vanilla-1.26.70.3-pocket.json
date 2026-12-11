@@ -46,9 +46,6 @@
   "csb.csb_upgrade_notice_screen": {
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 4
   },
-  "day_one_experience_intro.day_one_experience_intro_screen": {
-   "error JSON UI control name could not be resolved: '…' (…). The control named '…' is made after this one, so the binding reads nothing. Put it before this control (…) ": 5
-  },
   "day_one_experience.advanced_worlds_screen": {
    "error UI control reference not found: '…'": 1
   },

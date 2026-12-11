@@ -19,16 +19,43 @@ function run(packs, root = 'n.r', host = { globals: {}, collections: {}, factori
   return { byName, errors, cat };
 }
 
-test('a named source made after the reader is not found (1.26.70.3)', () => {
+test('an ordinary control finds a source made after it: the screen looks sources up once it is made (NB-107)', () => {
   const { byName, errors } = run([pack({ r: { type: 'panel', controls: [
     { early: reader('data') },
     { data: src('x') },
     { late: reader('data') },
+    { sib: reader('data', { resolve_sibling_scope: true }) },
   ] } })]);
+  assert.equal(byName.early.eff.text, 'x');
   assert.equal(byName.late.eff.text, 'x');
-  assert.equal(byName.early.eff.text, '');
+  assert.equal(byName.sib.eff.text, 'x');
+  assert.deepEqual(errors, []);
+});
+
+test('a name that is nowhere is logged as the client does, once per control (NB-102)', () => {
+  const { errors } = run([pack({ r: { type: 'panel', controls: [{ a: reader('nothing') }] } })]);
+  assert.deepEqual(errors, ["JSON UI control name could not be resolved: 'nothing' (referenced by control 'a')"]);
+});
+
+test('ancestor scope looks at the control itself and its ancestors only (NB-102)', () => {
+  const { byName, errors } = run([pack({ r: { type: 'panel', property_bag: { '#v': 'root' }, controls: [
+    { me: { ...reader('me', { resolve_ancestor_scope: true }), property_bag: { '#v': 'self' } } },
+    { other: reader('data', { resolve_ancestor_scope: true }) },
+    { data: src('x') },
+  ] } })]);
+  assert.equal(byName.me.eff.text, 'self');
+  assert.equal(byName.other.eff.text, '');
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /JSON UI control name could not be resolved: 'data' \(referenced by control 'early'\)/);
+});
+
+test('the screen cannot see inside cells that a factory adds later (NB-107, NB-109)', () => {
+  const defs = { cell: { type: 'panel', controls: [{ inside: src('c') }] }, r: { type: 'panel', controls: [
+    { reader: reader('inside') },
+    { list: { type: 'collection_panel', collection_name: 'items', factory: { name: 'f', control_name: 'n.cell' } } },
+  ] } };
+  const { byName, errors } = run([pack(defs)], 'n.r', { globals: {}, collections: { items: [{}] }, factories: {} });
+  assert.equal(byName.reader.eff.text, '');
+  assert.ok(errors.some((e) => /could not be resolved: 'inside' \(referenced by control 'reader'\)\. .*NB-107/.test(e)));
 });
 
 test('a reader finds its own descendants and its ancestors', () => {
@@ -41,13 +68,29 @@ test('a reader finds its own descendants and its ancestors', () => {
   assert.deepEqual(errors, []);
 });
 
-test('a factory cell made in the first build sees only what came before its factory', () => {
+test('a factory template looks its sources up while the screen is still being made (NB-108)', () => {
   const defs = { cell: reader('ids'), r: { type: 'panel', controls: [
-    { moves: { type: 'collection_panel', collection_name: 'items', factory: { name: 'f', control_name: 'n.cell' }, property_bag: { '#collection_length': 2 } } },
+    { moves: { type: 'collection_panel', collection_name: 'items', factory: { name: 'f', control_name: 'n.cell' } } },
     { ids: src('|1|') },
   ] } };
-  const { errors } = run([pack(defs)], 'n.r', { globals: {}, collections: { items: [{}, {}] }, factories: {} });
-  assert.ok(errors.some((e) => /could not be resolved: 'ids' \(referenced by control 'cell'\)/.test(e)), 'a control_name cell takes the template name, as in the 1.26.70.3 log');
+  const { byName, errors } = run([pack(defs)], 'n.r', { globals: {}, collections: { items: [{}, {}] }, factories: {} });
+  const proto = errors.filter((e) => /could not be resolved: 'ids' \(referenced by control 'cell'\)/.test(e));
+  assert.equal(proto.length, 1, 'the template logs once, named by its definition');
+  assert.match(proto[0], /NB-108/);
+  const cells = byName.moves.children;
+  assert.equal(cells.length, 2);
+  assert.ok(cells.every((c) => c.eff.text === '|1|'), 'the cells look again and find it');
+});
+
+test('a factory template finds what is made before it, its owner\'s controls included, and a grid template does not (NB-106)', () => {
+  const defs = { cell: reader('mine'), gcell: reader('gmine'), r: { type: 'panel', controls: [
+    { before: src('b') },
+    { moves: { type: 'collection_panel', collection_name: 'items', factory: { name: 'f', control_name: 'n.cell' }, controls: [{ mine: src('m') }] } },
+    { g: { type: 'grid', grid_dimensions: [1, 1], grid_item_template: 'n.gcell', controls: [{ gmine: src('g') }] } },
+  ] } };
+  const { errors } = run([pack(defs)], 'n.r', { globals: {}, collections: { items: [{}] }, factories: {} });
+  assert.ok(!errors.some((e) => /'mine'/.test(e)));
+  assert.ok(errors.some((e) => /could not be resolved: 'gmine' \(referenced by control 'gcell'\)/.test(e)));
 });
 
 // SkyGear sg_quick before 316337c: a path key inserts the quick bar into a nested vanilla panel, and the bar
@@ -73,5 +116,6 @@ test('path key modifications insert into the nested control', () => {
   const { byName, errors } = run([vanilla, user], 'chest.r');
   assert.ok(byName.bar, 'the inserted bar is built');
   assert.equal(byName.r.children[0].children.map((c) => c.name).join(), 'chest_panel,bar');
-  assert.ok(errors.some((e) => /could not be resolved: 'sg_ids' \(referenced by control 'put'\)/.test(e)));
+  assert.equal(byName.put.eff.text, '|1|');
+  assert.deepEqual(errors, []);
 });

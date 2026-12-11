@@ -43,6 +43,24 @@ export function readResearch(dir) {
   };
   const ko = titles(koFile), en = titles(enFile);
   for (const id of Object.keys(ko)) rules[id] = { page: 'internals/findings-index', level: ['code'], ko: ko[id], en: en[id] || ko[id] };
+  // Notes from reading the client's own code (native-binary/<build>/NN-topic.md): each "## NB-101 title" heading is a
+  // rule the tester can cite. They hold the behaviour in words only; the title is the sentence shown beside a finding.
+  const nb = path.join(dir, 'native-binary');
+  if (fs.existsSync(nb)) {
+    for (const build of fs.readdirSync(nb).sort()) {
+      const bdir = path.join(nb, build);
+      if (!fs.statSync(bdir).isDirectory()) continue;
+      for (const f of fs.readdirSync(bdir).filter((n) => /^\d+-.*\.md$/.test(n)).sort()) {
+        for (const line of fs.readFileSync(path.join(bdir, f), 'utf8').split('\n')) {
+          const m = line.match(/^## (NB-\d{3}) (.+)$/);
+          if (m && !rules[m[1]]) {
+            const title = m[2].replace(/`/g, '').trim();
+            rules[m[1]] = { page: `native-binary/${build}/${f.replace(/\.md$/, '')}`, level: ['code'], ko: title, en: title };
+          }
+        }
+      }
+    }
+  }
   let commit = '';
   try { commit = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch {}
   return { source: { repo: 'PresentKim/bedrock-research', commit }, rules };

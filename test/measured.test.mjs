@@ -213,7 +213,7 @@ test('scroll cells with a label on its background layer, scroll areas over butto
     ] },
   });
   const issues = findLayoutIssues(layoutTree(tree, { w: 200, h: 200 }));
-  assert.deepEqual(issues.map((i) => [i.node.parent.name, /LAY-55|LAY-57|COL-49/.exec(i.msg)[0]]), [['grid_item0', 'LAY-55'], ['r', 'LAY-57'], ['r', 'COL-49']]);
+  assert.deepEqual(issues.map((i) => [i.node.parent.name, /LAY-55|LAY-57|COL-49/.exec(i.msg)[0]]), [['same', 'LAY-55'], ['r', 'LAY-57'], ['r', 'COL-49']]);
 });
 
 test('string divided by a number, * 1 on a string and an expression collection binding are reported (EXP-49, EXP-16, BND-37)', () => {

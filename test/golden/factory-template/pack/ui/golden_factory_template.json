@@ -1,0 +1,53 @@
+{
+ "namespace": "golden_factory_template",
+ "root": {
+  "type": "stack_panel",
+  "size": [
+   100,
+   20
+  ],
+  "controls": [
+   {
+    "ft_owner": {
+     "type": "panel",
+     "size": [
+      100,
+      10
+     ],
+     "factory": {
+      "name": "ft_factory",
+      "control_name": "golden_factory_template.ft_cell"
+     }
+    }
+   },
+   {
+    "ft_source": {
+     "type": "panel",
+     "size": [
+      0,
+      0
+     ],
+     "property_bag": {
+      "#v": "found"
+     }
+    }
+   }
+  ]
+ },
+ "ft_cell": {
+  "type": "label",
+  "text": "#text",
+  "size": [
+   100,
+   10
+  ],
+  "bindings": [
+   {
+    "binding_type": "view",
+    "source_control_name": "ft_source",
+    "source_property_name": "#v",
+    "target_property_name": "#text"
+   }
+  ]
+ }
+}

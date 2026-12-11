@@ -105,6 +105,18 @@ export function walk(node, fn, includeIgnored = false) {
   for (const c of node.children) walk(c, fn, includeIgnored);
 }
 
+// The nearest factory or grid cell that holds a control, if any.
+function cellOf(node) {
+  for (let n = node; n; n = n.parent) if (n.fromFactory) return n;
+  return null;
+}
+
+// A definition's own name, without its namespace ("common.slot" -> "slot").
+function defName(base) {
+  const i = base.indexOf('.');
+  return i < 0 ? base : base.slice(i + 1);
+}
+
 // host: { globals: {'#x': v}, collections: { name: [ {'#k': v, role?} ] }, factories: { name: { roles: [...], vars: {} } } }
 export class Session {
   constructor(cat, tree, opts = {}) {
@@ -179,7 +191,7 @@ export class Session {
       if (frame > 0) this.tick++;
     }
     walk(this.tree, (n) => { this.checkCollectionProps(n); this.checkFormButtonLength(n); });
-    if (this.opts.measured) { this.numberTree(); walk(this.tree, (n) => this.checkNameResolution(n)); }
+    if (this.opts.measured) this.checkPrototypes();
     return this.tree;
   }
 
@@ -377,7 +389,7 @@ export class Session {
             if (!tmpl) return;
             let { name, base } = splitKey(tmpl.startsWith('@') ? tmpl : tmpl.includes('@') ? tmpl : '@' + tmpl);
             // a control_name cell takes the template definition's name: the 1.26.70.3 log names SkyGear's cells 'match_move'
-            if (!name) name = role || (info.control_name && base ? base.split('.').pop() : node.name + '_item');
+            if (!name) name = role || (info.control_name && base ? defName(base) : node.name + '_item');
             const scope = new Scope(node.scope, `factory:${info.name}`);
             for (const [k, v] of Object.entries(this.host.factories?.[info.name]?.vars || {})) scope.declare(k, v);
             if (Array.isArray(info.vars)) for (const v of info.vars) {
@@ -389,7 +401,8 @@ export class Session {
             const env = { diags: [], ns: node.ns };
             const child = instantiate(this.cat, qualify(base, node.ns), name, {}, scope, node, env);
             child.fromFactory = true;
-            child.bornRun = this.runCount;
+            child.cellSeq = this.cellSeq = (this.cellSeq || 0) + 1;
+            if (base && defName(base) !== name) child.defName = defName(base);
             child.factoryIndex = i;
             child.madeBy = 'factory';
             child.madeByHost = !!this.host.factories?.[info.name];
@@ -434,11 +447,13 @@ export class Session {
     node.gridDims = dims;
     node.children = node.children.filter((c) => !c.fromFactory);
     const { name, base } = splitKey(p.grid_item_template.includes('@') ? p.grid_item_template : '@' + p.grid_item_template);
+    // every cell keeps the template definition's name; the client copies the template and never renames it (NB-126)
+    const cellName = name || defName(base);
     for (let i = 0; i < count; i++) {
       const env = { diags: [], ns: node.ns };
-      const child = instantiate(this.cat, qualify(base || name, node.ns), `${name || 'grid_item'}${i}`, {}, node.scope, node, env);
+      const child = instantiate(this.cat, qualify(base || name, node.ns), cellName, {}, node.scope, node, env);
       child.fromFactory = true;
-      child.bornRun = this.runCount;
+      child.cellSeq = this.cellSeq = (this.cellSeq || 0) + 1;
       child.factoryIndex = i;
       child.madeBy = 'grid';
       node.children.push(child);
@@ -449,7 +464,6 @@ export class Session {
   // ---------- bindings ----------
   bindAll() {
     const views = [];
-    if (this.opts.measured) this.numberTree();
     walk(this.tree, (node) => {
       const bs = node.props.bindings;
       node.droppedBindings = false;
@@ -616,56 +630,121 @@ export class Session {
     };
   }
 
-  // Creation order. A view binding finds its source_control_name once, as the reading control is made, and the
-  // client makes controls depth first: the controls made before it (ancestors, earlier siblings and their
-  // subtrees) and its own subtree are there, later ones are not (1.26.70.3: "JSON UI control name could not be
-  // resolved" when the named control came after the reader, gone once it moved in front). Factory and grid
-  // cells made by a later host update come after everything that was there.
-  numberTree() {
-    let i = 0;
-    const late = [];
-    const visit = (n, lateBranch) => {
-      if (n.ignored) return;
-      const isLate = lateBranch || (n.bornRun !== undefined && n.bornRun > 1);
-      if (isLate) { late.push(n); n.order = Infinity; n.orderEnd = Infinity; for (const c of n.children) visit(c, true); return; }
-      n.order = i++;
-      for (const c of n.children) visit(c, false);
-      n.orderEnd = i - 1;
-    };
-    visit(this.tree, false);
-  }
-
-  findSource(node, b, ordered = this.opts.measured) {
+  // When a view binding finds its source_control_name (1.26.70.3, read from the client's code). The parser only
+  // queues the name; the client looks it up once a whole subtree is made. A screen is made in one piece and looked up
+  // once, so an ordinary control finds any control of the screen, before or after it (NB-101, NB-107). Factory and
+  // grid cells are copied in later and look up again as each is added: they see the screen and the cells added
+  // before them, while the screen's controls never see inside a cell (NB-109). The default scope searches the whole
+  // tree breadth first, sibling scope the parent's whole subtree, ancestor scope the control itself and its
+  // ancestors (NB-102, NB-103).
+  findSource(node, b, timed = this.opts.measured) {
     const scn = b.source_control_name;
     if (!scn) return node;
     let sib = !!b.resolve_sibling_scope, anc = !!b.resolve_ancestor_scope;
     if (sib && anc) { this.diag(node, 'error', 'resolve_ancestor_scope and resolve_sibling_scope cannot both be set!'); anc = false; }
     if (anc) {
-      for (let n = node.parent; n; n = n.parent) if (n.name === scn) return n;
+      for (let n = node; n; n = n.parent) if (n.name === scn) return n;
       return null;
     }
-    // creation order was measured for the default scope only; vanilla reads later siblings with resolve_sibling_scope
-    // (store_filter_menu middle_padding, world_templates loading_panel), so that scope still sees the whole parent
-    const made = (n) => !ordered || sib || node.orderEnd === undefined || n.order === undefined || n.order <= node.orderEnd;
     const start = sib ? node.parent : this.tree;
     if (!start) return null;
-    const q = [start];
+    const mine = timed ? cellOf(node) : null;
+    const seen = (cell) => !timed || !cell || (mine && cell.cellSeq <= mine.cellSeq);
+    const q = [[start, cellOf(start)]];
     while (q.length) {
-      const n = q.shift();
-      if (n.name === scn && made(n)) return n;
-      for (const c of n.children) if (!c.ignored) q.push(c);
+      const [n, cell] = q.shift();
+      if (n.name === scn && seen(cell)) return n;
+      for (const c of n.children) if (!c.ignored) q.push([c, c.fromFactory ? c : cell]);
     }
     return null;
   }
 
-  checkNameResolution(node) {
-    const bs = node.props?.bindings;
-    if (!Array.isArray(bs)) return;
-    for (const b of bs) {
-      if (!isObj(b) || elementIgnored(b, node) || b.binding_type !== 'view' || !b.source_control_name || b.resolve_ancestor_scope || b.resolve_sibling_scope) continue;
-      if (this.findSource(node, b, true) || !this.findSource(node, b, false)) continue;
-      this.diagOnce(node, 'error', t("JSON UI control name could not be resolved: '{name}' (referenced by control '{control}'). The control named '{name}' is made after this one, so the binding reads nothing. Put it before this control (an earlier sibling or an ancestor's earlier sibling) or inside it [BND-25, measured 1.26.70.3]", { name: b.source_control_name, control: node.name }));
+  // The name the client prints for a control that looks a source up: a cell is looked up before it gets its own
+  // name, so it is still called by its template definition (NB-111).
+  lookupName(node) {
+    return node.defName ?? node.name;
+  }
+
+  notFound(node, b) {
+    const name = b.source_control_name, control = this.lookupName(node);
+    const msg = t("JSON UI control name could not be resolved: '{name}' (referenced by control '{control}')", { name, control });
+    if (this.opts.measured && this.findSource(node, b, false)) {
+      const why = cellOf(node)
+        ? t("The control named '{name}' is in a cell made after this one, and a cell looks its source up as it is added [NB-109]", { name })
+        : t("The control named '{name}' is only inside cells that a factory or grid adds after the screen is made, and the screen looks its sources up once, as it is made [NB-107, NB-109]", { name });
+      return `${msg}. ${why}`;
     }
+    return msg;
+  }
+
+  // A factory's control_name and a grid's grid_item_template are made once, as a template, while the screen is still
+  // being made, and their view bindings are looked up right then: only the controls made so far are there. They are
+  // the owner's ancestors, every control before the owner, the factory owner's own controls, and the template itself.
+  // A name after the owner is not found and the client logs it once each time the screen opens, naming the
+  // template's controls by their definition names. The cells copied from the template look again and find it
+  // (NB-104, NB-106, NB-108, NB-111). This is the error SkyGear's chest screen logged for 'sg_quick_ids'.
+  checkPrototypes() {
+    if (!this.protoDiags) {
+      this.protoDiags = [];
+      const order = new Map(), end = new Map();
+      let i = 0;
+      const visit = (n) => {
+        if (n.ignored || n.fromFactory) return;
+        order.set(n, i++);
+        for (const c of n.children) visit(c);
+        end.set(n, i - 1);
+      };
+      visit(this.tree);
+      for (const [owner, at] of order) {
+        const proto = this.templateOf(owner);
+        if (!proto) continue;
+        const env = { diags: [], ns: owner.ns };
+        const root = instantiate(this.cat, qualify(proto.base, owner.ns), defName(proto.base), {}, owner.scope, owner, env);
+        const inProto = new Set();
+        walk(root, (n) => inProto.add(n));
+        const made = (n) => { const k = order.get(n); return k !== undefined && (k <= at || (proto.kind === 'factory' && k <= end.get(owner))); };
+        const kids = (n) => {
+          const own = n.children.filter((c) => !c.ignored && (inProto.has(n) || (!c.fromFactory && made(c))));
+          return n === owner ? [...(proto.kind === 'factory' ? own : []), root] : own;
+        };
+        const search = (start, scn) => {
+          const q = [start];
+          while (q.length) {
+            const n = q.shift();
+            if (n.name === scn) return n;
+            q.push(...kids(n));
+          }
+          return null;
+        };
+        walk(root, (pn) => {
+          const bs = Array.isArray(pn.props.bindings) ? pn.props.bindings : [];
+          for (const b of bs) {
+            if (!isObj(b) || elementIgnored(b, pn) || b.binding_type !== 'view' || typeof b.source_control_name !== 'string' || !b.source_control_name) continue;
+            const scn = b.source_control_name;
+            let found;
+            if (b.resolve_ancestor_scope && !b.resolve_sibling_scope) { found = null; for (let n = pn; n && !found; n = n.parent) if (n.name === scn) found = n; }
+            else found = search(b.resolve_sibling_scope ? pn.parent : this.tree, scn);
+            if (found) continue;
+            const full = this.findSource(owner, { ...b, resolve_sibling_scope: false, resolve_ancestor_scope: false }, false);
+            const msg = t("JSON UI control name could not be resolved: '{name}' (referenced by control '{control}')", { name: scn, control: pn.name });
+            const why = full
+              ? t("The client looks this up while it makes the template of {owner}, before the controls after {owner} exist, and logs it once each time the screen opens. The cells made from the template look again and find it. Put '{name}' before {owner} to stop the message [NB-108]", { owner: owner.name, name: scn })
+              : t("The client looks this up while it makes the template of {owner}, and logs it once each time the screen opens [NB-108]", { owner: owner.name });
+            this.protoDiags.push({ owner, level: 'error', msg: `${msg}. ${why}` });
+          }
+        });
+      }
+    }
+    for (const d of this.protoDiags) this.diag(d.owner, d.level, d.msg);
+  }
+
+  templateOf(node) {
+    const p = node.props;
+    const ref = p.type === 'grid' ? p.grid_item_template : p.type === 'factory' ? p.control_name : isObj(p.factory) ? p.factory.control_name : undefined;
+    if (typeof ref !== 'string' || !ref) return null;
+    const { base, name } = splitKey(ref.includes('@') ? ref : '@' + ref);
+    if (!(base || name)) return null;
+    return { kind: p.type === 'grid' ? 'grid' : 'factory', base: base || name };
   }
 
   bindView(node, b) {
@@ -675,7 +754,7 @@ export class Session {
     if (!src.includes('#')) { this.diag(node, 'error', 'Must define a source property name in the binding!'); return false; }
     const source = this.findSource(node, b);
     if (!source) {
-      if (!node.missingSourceReported && !(this.opts.measured && this.findSource(node, b, false))) { this.diag(node, 'warn', t("source_control_name '{name}' not found", { name: b.source_control_name })); node.missingSourceReported = true; }
+      this.diagOnce(node, 'error', this.notFound(node, b));
       return false;
     }
     const named = !!b.source_control_name;
