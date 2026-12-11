@@ -266,14 +266,23 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
 
   const sctx = { unresolved: new Set(), diag: ndiag };
   const resolved = {};
+  // Which definition wrote a property: a vanilla screen leaves the variables that its screen controller sets unset in
+  // its JSON, so only a variable that a pack's own property names gets the client's warning below
+  node.vanillaDef = flat.chain[0] ? !!cat.defs.get(flat.chain[0])?.vanilla : !!parent?.vanillaDef;
+  const fromVanilla = (k) => {
+    if (inline && k in inline) return !!parent?.vanillaDef;
+    for (const id of flat.chain) { const d = cat.defs.get(id); if (d && k in (d.props || {})) return !!d.vanilla; }
+    return node.vanillaDef; // from a path key or a modification: count it as the definition's own
+  };
+  const packUnset = new Set();
   for (const [k, v] of Object.entries(props)) {
     if (k.startsWith('$') || k === 'variables' || k === 'ignored') continue;
     if (k === 'controls') continue;
+    const before = sctx.unresolved.size, seen = new Set(sctx.unresolved);
     resolved[k] = k === 'modifications' ? v : substitute(v, frame, sctx);
-  }
-  if (Array.isArray(resolved.bindings)) {
     // whole-value $ substitution works in bindings (BND-12); $ inside expressions with a #property is substituted at bind time (BND-33)
-    resolved.bindings = resolved.bindings.map((b) => (isObj(b) ? substitute(b, frame, sctx) : b));
+    if (k === 'bindings' && Array.isArray(resolved.bindings)) resolved.bindings = resolved.bindings.map((b) => (isObj(b) ? substitute(b, frame, sctx) : b));
+    if (sctx.unresolved.size > before && !fromVanilla(k)) for (const x of sctx.unresolved) if (!seen.has(x)) packUnset.add(x);
   }
   node.props = resolved;
   node.type = resolved.type ?? null;
@@ -307,7 +316,13 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
       let baseNs = childNs;
       if (base && base.startsWith('$')) {
         const v = frame.lookup(base);
-        if (typeof v !== 'string') { ndiag('error', `UI control reference not found: '${base}'`); continue; }
+        // the client still makes the child from its own properties, so one without a type logs a second line and is
+        // not drawn (golden unset-variable-base, 1.26.70.3)
+        if (typeof v !== 'string') {
+          ndiag('error', `UI control reference not found: '${base}'`);
+          node.children.push(instantiate(cat, null, realName, isObj(body) ? body : {}, frame, node, { ...env, ns: childNs }, []));
+          continue;
+        }
         // a short name held in a variable is found in the namespace of the file that set the variable when the
         // control's own namespace lacks it: emote_wheel_screen (persona_emote) sets $screen_bg_content to
         // "emote_wheel_touch_zone" for common.base_screen's "bg_no_safezone_screen_panel@$screen_bg_content"
@@ -323,7 +338,11 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   for (const p of pending) if (p.path.length > 0 && !node.children.some((c) => c.name === p.path[0])) {
     ndiag('warn', t("The path key target '{path}' does not exist [FILE-27]", { path: p.path.join('/') }));
   }
-  if (sctx.unresolved.size) node.diags.push({ level: 'info', msg: t('Unresolved variables: {list}', { list: [...sctx.unresolved].join(', ') }) });
+  // a property whose whole value is a variable that no scope holds: the client's property read logs this warning and
+  // keeps the text (NB-230; golden unset-binding-type)
+  for (const v of packUnset) ndiag('warn', `Expected variable not found in ancestor tree: '${v}'`);
+  const vanillaUnset = [...sctx.unresolved].filter((v) => !packUnset.has(v));
+  if (vanillaUnset.length) node.diags.push({ level: 'info', msg: t('Unresolved variables: {list}', { list: vanillaUnset.join(', ') }) });
   return node;
 }
 

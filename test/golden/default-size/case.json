@@ -6,5 +6,5 @@
  "known_missing": [],
  "known_extra": [],
  "result": "NB-305: the image covered the parent",
- "note": "Read from the screen only: the Content Log file of that run stayed empty, so the log side is still unmeasured."
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
 }

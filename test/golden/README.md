@@ -19,7 +19,9 @@ the tester shows up as a change here.
 
 To measure: `node tools/golden-kit.mjs <out dir>` writes one resource pack that puts every case on the HUD. Turn on
 the Content Log (Settings > Creator > Content Log GUI, errors and warnings), open a world with the pack, and save
-the log lines of each case into its `content-log.txt`. Fill `client` and `measured` in `case.json`.
+the log lines of each case into its `content-log.txt`. Fill `client` and `measured` in `case.json`. Close the game
+normally before reading the saved log: the client writes it in blocks of about 4 KB, and a forced close loses what
+it had not written yet. An empty `content-log.txt` means the client logged nothing for that case.
 
 A case runs once it has a `content-log.txt` or a `measured` date. A case measured only from the screen checks its
 `labels.json` and `widths.json` and leaves the log alone until a run saves one.

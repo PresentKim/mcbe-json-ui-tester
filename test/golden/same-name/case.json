@@ -5,6 +5,6 @@
  "measured": "2026-12-11",
  "known_missing": [],
  "known_extra": [],
- "result": "MOD-02: the second file won; NB-205 read wrong",
- "note": "Read from the screen only: the Content Log file of that run stayed empty, so the log side is still unmeasured."
+ "result": "Not settled: the 17:40 run drew 'second file wins' and the 18:09 run 'first file wins', with the same pack files and world. More runs are under way; until they agree, neither MOD-02 nor NB-205 is confirmed.",
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
 }

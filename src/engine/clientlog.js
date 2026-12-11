@@ -36,11 +36,11 @@ export function clientPart(msg) {
 
 // Before its message the client writes the context it was in, each part followed by " | ": "UI Control: <name>" for
 // each control whose children were being made, "On Control Path: /screen/.../name" while one control was made, or
-// "Unknown_Scope" (NB-442). The comparison is on the message alone.
+// "UI Control Key: <key>" while a child key is read (golden unset-variable-base), or "Unknown_Scope" (NB-442). The comparison is on the message alone.
 export function stripContext(text) {
   let s = String(text);
   for (;;) {
-    const m = s.match(/^(?:UI Control: [^|]*|On Control Path: [^|]*|Unknown_Scope) \| /);
+    const m = s.match(/^(?:UI Control: [^|]*|UI Control Key: [^|]*|On Control Path: [^|]*|Unknown_Scope) \| /);
     if (!m) return s;
     s = s.slice(m[0].length);
   }

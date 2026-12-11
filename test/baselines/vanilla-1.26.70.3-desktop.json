@@ -46,6 +46,7 @@
    "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
   },
   "how_to_play_common.dynamic_dialog_screen": {
+   "error Type not specified (…) for control: $dialog_content": 1,
    "error UI control reference not found: '…'": 1
   },
   "invite.invite_screen": {
@@ -87,9 +88,11 @@
    "warn Label covered by bg_image [LAY-N]": 2
   },
   "settings_common.dynamic_dialog_screen": {
+   "error Type not specified (…) for control: $dialog_content": 1,
    "error UI control reference not found: '…'": 1
   },
   "sign.sign_screen": {
+   "error Type not specified (…) for control: text_edit": 1,
    "error UI control reference not found: '…'": 1
   },
   "start.start_screen": {
