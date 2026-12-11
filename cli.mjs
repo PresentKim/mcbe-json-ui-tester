@@ -10,7 +10,7 @@ import { buildCatalog } from './src/engine/catalog.js';
 import { buildTree, pathOf } from './src/engine/resolve.js';
 import { Session, walk } from './src/engine/bind.js';
 import { layoutTree, findOcclusions, findRendererIssues, findLayoutIssues } from './src/engine/layout.js';
-import { serverFormHost, hudHost, chestHost, PLATFORMS } from './src/engine/host.js';
+import { serverFormHost, hudHost, chestHost, PLATFORMS, SCREEN_VARS } from './src/engine/host.js';
 import { SAMPLE_PACK } from './samples/sample-pack.js';
 import { createMeasure } from './src/engine/font.js';
 import { parseLang } from './src/engine/lang.js';
@@ -57,7 +57,7 @@ if (kind === 'chest') host = chestHost({ title: opt('title', 'Chest'), slots: op
 
 const root = opt('root');
 if (!cat.defs.has(root)) { console.error(`UI control reference not found: '${root}'`); process.exit(2); }
-const { tree, diags } = buildTree(cat, root, { platform: PLATFORMS[opt('platform', 'desktop')], hostVars: host.hostVars });
+const { tree, diags } = buildTree(cat, root, { platform: PLATFORMS[opt('platform', 'desktop')], hostVars: { ...(SCREEN_VARS[root] || {}), ...(host.hostVars || {}) } });
 const language = opt('language', 'en_US');
 const lang = new Map();
 for (const dir of [opt('vanilla'), ...all('pack')].filter(Boolean)) {

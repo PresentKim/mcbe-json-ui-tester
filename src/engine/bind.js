@@ -538,7 +538,9 @@ export class Session {
       if (!cname) { this.diag(node, 'error', 'Must define a collection name for the binding!'); return; }
       const read = (k) => { const v = this.collectionValue(node, cname, k); return v === undefined ? undefined : fromJson(v); };
       if (src.expr) {
-        if (this.opts.measured) this.diagOnce(node, 'warn', t("An expression in the binding_name of a collection binding: {name}. In a server form button cell, ('%.12s' * #form_button_text) written like this froze the Windows 1.26.65 client (which expression was not isolated). Take the value with the collection binding and compute it in a later view binding [BND-37]", { name }));
+        // vanilla 1.26.70.3 writes (not #is_selected_slot) this way in 1,218 inventory cells without trouble, so only the
+        // measured case, a server form button cell, is warned
+        if (this.opts.measured && cname === 'form_buttons') this.diagOnce(node, 'warn', t("An expression in the binding_name of a collection binding: {name}. In a server form button cell, ('%.12s' * #form_button_text) written like this froze the Windows 1.26.65 client (which expression was not isolated). Take the value with the collection binding and compute it in a later view binding [BND-37]", { name }));
         this.writeExpression(node, src, override, read);
         return;
       }
@@ -639,7 +641,9 @@ export class Session {
       for (let n = node.parent; n; n = n.parent) if (n.name === scn) return n;
       return null;
     }
-    const made = (n) => !ordered || node.orderEnd === undefined || n.order === undefined || n.order <= node.orderEnd;
+    // creation order was measured for the default scope only; vanilla reads later siblings with resolve_sibling_scope
+    // (store_filter_menu middle_padding, world_templates loading_panel), so that scope still sees the whole parent
+    const made = (n) => !ordered || sib || node.orderEnd === undefined || n.order === undefined || n.order <= node.orderEnd;
     const start = sib ? node.parent : this.tree;
     if (!start) return null;
     const q = [start];
@@ -655,7 +659,7 @@ export class Session {
     const bs = node.props?.bindings;
     if (!Array.isArray(bs)) return;
     for (const b of bs) {
-      if (!isObj(b) || elementIgnored(b, node) || b.binding_type !== 'view' || !b.source_control_name || b.resolve_ancestor_scope) continue;
+      if (!isObj(b) || elementIgnored(b, node) || b.binding_type !== 'view' || !b.source_control_name || b.resolve_ancestor_scope || b.resolve_sibling_scope) continue;
       if (this.findSource(node, b, true) || !this.findSource(node, b, false)) continue;
       this.diagOnce(node, 'error', t("JSON UI control name could not be resolved: '{name}' (referenced by control '{control}'). The control named '{name}' is made after this one, so the binding reads nothing. Put it before this control (an earlier sibling or an ancestor's earlier sibling) or inside it [BND-25, measured 1.26.70.3]", { name: b.source_control_name, control: node.name }));
     }

@@ -14,9 +14,11 @@ export class Scope {
     this.label = label;
     this.concrete = new Map();
     this.defaults = new Map();
+    this.nsOf = new Map(); // namespace of the file that wrote each declaration, for a short name the value holds
   }
-  declare(key, value) {
+  declare(key, value, ns) {
     if (value === null) return; // null counts as unset (CN-15)
+    if (ns) this.nsOf.set(key.replace(/\|default$/, ''), ns);
     if (key.endsWith('|default')) this.defaults.set(key.slice(0, -'|default'.length), value);
     else this.concrete.set(key, value);
   }
@@ -32,7 +34,15 @@ export class Scope {
     if (!hit) return undefined;
     let v = hit.value;
     if (depth < 8 && typeof v === 'string') {
-      if (/^\$[^\s()]+$/.test(v) && v !== name) {
+      // "$x": "$x" at a reference site passes the outer $x through (63 times in vanilla 1.26.70.3), so it reads
+      // from outside the scope that declared it; with nothing outside, a |default further in still applies
+      if (v === name) {
+        const outer = hit.scope.parent?.lookup(name, depth + 1, evalExpr);
+        if (outer !== undefined) return outer;
+        for (let s = this; s; s = s.parent) if (s.defaults.has(name)) return s.defaults.get(name);
+        return v;
+      }
+      if (/^\$[^\s()]+$/.test(v)) {
         const next = this.lookup(v, depth + 1, evalExpr);
         return next === undefined ? v : next;
       }
@@ -42,6 +52,11 @@ export class Scope {
       }
     }
     return v;
+  }
+  // namespace of the file that declared name, seen from here (the same scope raw() picks)
+  declaredNs(name) {
+    const hit = this.raw(name);
+    return hit ? hit.scope.nsOf.get(name) : undefined;
   }
 }
 const wrap = (x) => (x === undefined ? undefined : fromJson(x));
@@ -155,7 +170,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   const diag = (level, msg) => env.diags.push({ level, msg, where: pathOf(parent) + '/' + name });
   // reference-site $ values belong to this control's frame (CN-14)
   const frame = new Scope(parentScope, name);
-  for (const [k, v] of Object.entries(inline || {})) if (k.startsWith('$')) frame.declare(k, v);
+  for (const [k, v] of Object.entries(inline || {})) if (k.startsWith('$')) frame.declare(k, v, env.ns);
 
   let flat = { props: {}, chain: [], propNs: {}, ns: env.ns, pathKeys: [] };
   if (ref) {
@@ -212,7 +227,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
     }
   }
 
-  for (const [k, v] of Object.entries(props)) if (k.startsWith('$') && !(inline && k in inline)) frame.declare(k, v);
+  for (const [k, v] of Object.entries(props)) if (k.startsWith('$') && !(inline && k in inline)) frame.declare(k, v, flat.propNs?.[k] || flat.ns);
   // variables: object or array of objects, a block applies when `requires` holds (FILE-13, CN-18)
   let vars = props.variables;
   if (typeof vars === 'string') vars = frame.lookup(vars);
@@ -268,13 +283,19 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
       let { name: cname, base } = splitKey(key);
       let realName = cname;
       if (realName.startsWith('$')) realName = String(frame.lookup(realName) ?? realName);
+      let baseNs = childNs;
       if (base && base.startsWith('$')) {
         const v = frame.lookup(base);
         if (typeof v !== 'string') { ndiag('error', `UI control reference not found: '${base}'`); continue; }
+        // a short name held in a variable is found in the namespace of the file that set the variable when the
+        // control's own namespace lacks it: emote_wheel_screen (persona_emote) sets $screen_bg_content to
+        // "emote_wheel_touch_zone" for common.base_screen's "bg_no_safezone_screen_panel@$screen_bg_content"
+        const vns = frame.declaredNs(base);
         base = v.replace(/^@/, '');
+        if (vns && !base.includes('.') && !cat.defs.has(qualify(base, childNs)) && cat.defs.has(qualify(base, vns))) baseNs = vns;
       }
       const pend = childPending.filter((p) => p.path[0] === realName).map((p) => ({ ...p, path: p.path.slice(1) }));
-      const child = instantiate(cat, base ? qualify(base, childNs) : null, realName, isObj(body) ? body : {}, frame, node, { ...env, ns: childNs }, pend);
+      const child = instantiate(cat, base ? qualify(base, baseNs) : null, realName, isObj(body) ? body : {}, frame, node, { ...env, ns: childNs }, pend);
       node.children.push(child);
     }
   }

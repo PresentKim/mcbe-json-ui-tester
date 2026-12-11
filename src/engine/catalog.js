@@ -31,24 +31,29 @@ export function buildCatalog(packs, opts = {}) {
   const globals = {};
   const pathNamespace = new Map();
 
+  // File paths match without case, as on the Windows file system: vanilla 1.26.70.3 lists ui/persona_sdl.json for
+  // the file persona_SDL.json, and the client loads it (the store screens use persona_sdl definitions).
+  const lowerFiles = new Map(packs.map((p) => [p, new Map(Object.keys(p.files).map((f) => [f.toLowerCase(), f]))]));
+  const fileText = (p, f) => p.files[f] ?? p.files[lowerFiles.get(p).get(f.toLowerCase())];
   // _ui_defs from every pack, sorted and de-duplicated (CN-03)
   const paths = new Set();
+  const listed = new Set();
   for (const p of packs) {
-    const t = p.files['ui/_ui_defs.json'];
+    const t = fileText(p, 'ui/_ui_defs.json');
     if (!t) continue;
     const r = parseJsonc(t);
     if (r.error) diag('error', `_ui_defs.json: ${r.error}`, `${p.name}:ui/_ui_defs.json`);
-    for (const f of r.value.ui_defs || []) paths.add(f);
+    for (const f of r.value.ui_defs || []) if (typeof f === 'string' && !listed.has(f.toLowerCase())) { listed.add(f.toLowerCase()); paths.add(f); }
   }
   for (const p of packs) {
-    const t = p.files['ui/_global_variables.json'];
+    const t = fileText(p, 'ui/_global_variables.json');
     if (!t) continue;
     const r = parseJsonc(t);
     if (r.error) diag('error', `JSON UI parse failure: ${r.error}`, `${p.name}:ui/_global_variables.json`);
     deepMerge(globals, r.value);
   }
   for (const p of packs) for (const f of Object.keys(p.files)) {
-    if (/^ui\/.+/.test(f) && !paths.has(f) && !f.endsWith('_ui_defs.json') && !f.endsWith('_global_variables.json') && /\.(json|r4ui|uidx)$/i.test(f)) {
+    if (/^ui\/.+/.test(f) && !listed.has(f.toLowerCase()) && !f.endsWith('_ui_defs.json') && !f.endsWith('_global_variables.json') && /\.(json|r4ui|uidx)$/i.test(f)) {
       diag(p.vanilla ? 'info' : 'warn', t('{f}: not listed in _ui_defs.json, so it is not loaded [FILE-01]', { f }), p.name);
     }
   }
@@ -58,7 +63,7 @@ export function buildCatalog(packs, opts = {}) {
     let firstFailed = false;
     let seenOnce = false;
     for (const pack of packs) {
-      const text = pack.files[path];
+      const text = fileText(pack, path);
       if (text === undefined) continue;
       const where = `${pack.name}:${path}`;
       const r = parseJsonc(text);
