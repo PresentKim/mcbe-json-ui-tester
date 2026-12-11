@@ -51,13 +51,23 @@ test('a variable holding an expression stays text inside another expression', ()
   assert.equal(byName.r.props.text, "x('a' + 'b')");
 });
 
-test('a view expression without #property stops every binding of the control', () => {
+test('a view expression without #property fails only that binding (BND-05)', () => {
   const { byName } = run({ r: label({ $v: 'x', bindings: [
     { binding_name: '#title_text', binding_name_override: '#text' },
     view("('a' + $v)"),
   ] }) }, { '#title_text': 'ok' });
-  assert.equal(byName.r.eff.text, '');
+  assert.equal(byName.r.eff.text, 'ok');
   assert.ok(byName.r.bindDiags.some((d) => /Must define a source property name/.test(d.msg)));
+});
+
+test('a binding whose ignored holds is skipped before it is checked', () => {
+  const { byName } = run({ r: label({ $f: '', bindings: [
+    { binding_name: '#title_text', binding_name_override: '#text' },
+    { ignored: "($f = '')", binding_type: 'view', source_property_name: '$f', target_property_name: '#visible' },
+  ] }) }, { '#title_text': 'ok' });
+  assert.equal(byName.r.eff.text, 'ok');
+  assert.equal(byName.r.effVisible, true);
+  assert.ok(!byName.r.bindDiags.some((d) => d.level === 'error'));
 });
 
 test('labels draw only text values', () => {
@@ -140,7 +150,7 @@ test('a factory inside a pack factory cell builds only with an always length (CO
   })]);
   const { tree } = buildTree(cat, 'n.r');
   new Session(cat, tree, { measured: true }).run({ globals: { '#n': 2 }, collections: {}, factories: { outer: { roles: ['x'], vars: {} } } });
-  const leaves = (name) => { let n = 0; walk(tree, (c) => { if (c.name === 'inner_item' && c.parent.parent.parent.name === name) n++; }); return n; };
+  const leaves = (name) => { let n = 0; walk(tree, (c) => { if (c.name === 'leaf' && c.parent.parent.parent.name === name) n++; }); return n; };
   assert.deepEqual([leaves('fa'), leaves('fb')], [0, 4]);
 });
 

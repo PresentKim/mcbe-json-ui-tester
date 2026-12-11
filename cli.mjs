@@ -87,4 +87,4 @@ if (flag('json')) {
   console.log('\n' + t('{count} visible labels', { count: texts.length }));
   for (const label of texts) console.log(`  ${JSON.stringify(label.text)} @ ${label.rect}`);
 }
-process.exit(findings.some((d) => d.level === 'error') ? 1 : 0);
+process.exitCode = findings.some((d) => d.level === 'error') ? 1 : 0; // not process.exit: it cuts piped output at 64 KiB
