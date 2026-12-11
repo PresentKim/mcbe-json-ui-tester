@@ -8,6 +8,7 @@ import { localize } from './lang.js';
 import { AnimRuntime } from './anim.js';
 import { findByName, scrollToEdge } from './layout.js';
 import { t } from '../i18n.js';
+import { jsonBool, jsonInt } from './controls.js';
 
 const ANIM_EFF = ['alpha', 'clip_ratio', 'color', 'uv', 'uv_size'];
 
@@ -32,7 +33,7 @@ const FORM_BUTTON_EXPR = /^\(.*#form_button_(contents|length)(?![\w.:])/;
 const INPUT_TYPES = new Set(['button', 'dropdown', 'edit_box', 'input_panel', 'screen', 'scrollbar_box', 'scroll_track', 'scroll_view', 'selection_wheel', 'slider', 'slider_box', 'toggle', 'image_cycler', 'label_cycler', 'tooltip_trigger']);
 const MAPPING_TYPES = ['global', 'double_pressed', 'pressed', 'focused'];
 const mappingType = (m) => (MAPPING_TYPES.includes(m.mapping_type) ? m.mapping_type : 'pressed');
-const flag = (v, dflt) => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : dflt);
+const flag = jsonBool;
 const inside = (r, x, y) => !!r && r.w > 0 && r.h > 0 && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 const FOCUS_TYPES = new Set(['button', 'dropdown', 'edit_box', 'grid', 'grid_page_indicator', 'input_panel', 'scroll_track', 'selection_wheel', 'slider', 'toggle', 'tooltip_trigger']);
 const DIRS = { 1: 'up', 2: 'down', 3: 'left', 4: 'right' };
@@ -426,34 +427,58 @@ export class Session {
 
   expandGrid(node) {
     const p = node.props;
-    let count;
-    const maxBound = node.bag.get('#maximum_grid_items');
-    const dimsName = p.grid_dimension_binding;
-    let dims = Array.isArray(p.grid_dimensions) ? p.grid_dimensions : null;
+    const measured = this.opts.measured;
+    const dimsName = typeof p.grid_dimension_binding === 'string' ? p.grid_dimension_binding : '';
+    // grid_dimensions that is not an array is (0, 0) (NB-320); a bound value under grid_dimension_binding replaces it,
+    // and with no bound value the declared dimensions stay (NB-323)
+    let dims = Array.isArray(p.grid_dimensions) ? [jsonInt(p.grid_dimensions[0]), jsonInt(p.grid_dimensions[1])] : measured ? [0, 0] : null;
     if (dimsName) {
-      const d = node.bag.get(dimsName) ?? fromJson(this.host.globals?.[dimsName]);
-      dims = d && d.k === 'json' && Array.isArray(d.v) ? d.v : [0, 0];
+      const d = node.bag.get(dimsName) ?? (measured ? undefined : fromJson(this.host.globals?.[dimsName]));
+      if (d && d.k === 'json' && Array.isArray(d.v)) dims = d.v;
+      else if (!measured) dims = [0, 0];
     }
-    if (maxBound && (maxBound.k === 'int' || maxBound.k === 'num')) count = Math.trunc(maxBound.v);
-    else if (Number.isInteger(p.maximum_grid_items)) count = p.maximum_grid_items;
-    else if (dims) count = dims[0] * dims[1];
-    else if (p.collection_name && this.host.collections?.[p.collection_name]) count = this.host.collections[p.collection_name].length;
-    else count = 0;
-    if (dims && p.grid_rescaling_type == null) count = Math.min(count, dims[0] * dims[1]);
-    if (this.opts.measured && this.bindingsTo(node, '#maximum_grid_items').some((b) => FORM_BUTTON_EXPR.test((b.binding_type === 'view' ? b.source_property_name : b.binding_name) ?? ''))) {
+    const maxBound = node.bag.get('#maximum_grid_items');
+    const max = maxBound && (maxBound.k === 'int' || maxBound.k === 'num') ? Math.trunc(maxBound.v) : jsonInt(p.maximum_grid_items, measured ? 0 : undefined);
+    let count;
+    if (measured) {
+      // The client counts cells from maximum_grid_items when the grid rescales, and from the dimensions otherwise; an
+      // integer #grid_number_size in the property bag replaces either (NB-322). Nothing else sets the count.
+      count = p.grid_rescaling_type === 'horizontal' || p.grid_rescaling_type === 'vertical' ? max : dims[0] * dims[1];
+      const gns = node.bag.get('#grid_number_size');
+      if (gns && gns.k === 'int') count = gns.v;
+      count = Math.max(0, count | 0);
+    } else {
+      if (max !== undefined) count = max;
+      else if (dims) count = dims[0] * dims[1];
+      else if (p.collection_name && this.host.collections?.[p.collection_name]) count = this.host.collections[p.collection_name].length;
+      else count = 0;
+      if (dims && p.grid_rescaling_type == null) count = Math.min(count, dims[0] * dims[1]);
+    }
+    if (measured && this.bindingsTo(node, '#maximum_grid_items').some((b) => FORM_BUTTON_EXPR.test((b.binding_type === 'view' ? b.source_property_name : b.binding_name) ?? ''))) {
       this.diagOnce(node, 'warn', t('In game a grid size computed by an expression from #form_button_contents or #form_button_length was not set right. Pass it unchanged with binding_name_override [COL-36]'));
     }
     const key = `grid:${count}:${JSON.stringify(dims)}`;
     if (node.factoryKey === key) return false;
     node.factoryKey = key;
     node.gridDims = dims;
-    node.children = node.children.filter((c) => !c.fromFactory);
     const { name, base } = splitKey(p.grid_item_template.includes('@') ? p.grid_item_template : '@' + p.grid_item_template);
+    const ref = qualify(base || name, node.ns);
     // every cell keeps the template definition's name; the client copies the template and never renames it (NB-126)
     const cellName = name || defName(base);
+    // A template that resolves replaces the controls declared on the grid; one that does not leaves them and makes no
+    // cells (NB-324).
+    const probe = { diags: [], ns: node.ns };
+    instantiate(this.cat, ref, cellName, {}, node.scope, node, probe);
+    const resolves = !probe.diags.some((d) => /^UI control reference not found|\[NB-206\]/.test(d.msg));
+    if (measured && !resolves) {
+      if (!node.gridTemplateMissing) { node.gridTemplateMissing = true; for (const d of probe.diags) (node.bindDiags ||= []).push(d); }
+      node.children = node.children.filter((c) => !c.fromFactory);
+      return true;
+    }
+    node.children = measured ? [] : node.children.filter((c) => !c.fromFactory);
     for (let i = 0; i < count; i++) {
       const env = { diags: [], ns: node.ns };
-      const child = instantiate(this.cat, qualify(base || name, node.ns), cellName, {}, node.scope, node, env);
+      const child = instantiate(this.cat, ref, cellName, {}, node.scope, node, env);
       child.fromFactory = true;
       child.cellSeq = this.cellSeq = (this.cellSeq || 0) + 1;
       child.factoryIndex = i;
@@ -546,7 +571,7 @@ export class Session {
   initialVisible(node) {
     for (let n = node; n; n = n.parent) {
       if (n.prevVisible !== undefined) return n.prevVisible;
-      if (n.props.visible === false || n.props.visible === 'false') return false;
+      if (jsonBool(n.props.visible, true) === false) return false;
     }
     return true;
   }
@@ -830,15 +855,16 @@ export class Session {
         return this.literalProp(node, prop);
       };
       eff.visible = pick('#visible', 'visible', 'bool');
-      if (eff.visible === undefined) eff.visible = true;
-      if (typeof eff.visible === 'string') eff.visible = !(eff.visible === 'false');
-      eff.enabled = pick('#enabled', 'enabled', 'bool') ?? true;
+      // a literal visible or enabled is read as the client reads a boolean property (NB-405, NB-417)
+      if (typeof eff.visible !== 'boolean') eff.visible = jsonBool(eff.visible, true);
+      eff.enabled = pick('#enabled', 'enabled', 'bool');
+      if (typeof eff.enabled !== 'boolean') eff.enabled = jsonBool(eff.enabled, true);
       const onlyBound = (k) => !this.opts.measured || node.boundKeys?.has(k);
       eff.alpha = (onlyBound('#alpha') ? pick('#alpha', 'alpha', 'num') : this.literalProp(node, 'alpha')) ?? 1;
       if (this.opts.measured && node.boundKeys?.has('#alpha')) eff.alpha = eff.alpha >= 1 ? 1 : eff.alpha <= 0 ? 0 : eff.alpha; // C-45 note in inspector
       eff.clip_ratio = pick('#clip_ratio', 'clip_ratio', 'num') ?? 1;
       eff.text = pick('#text', 'text', 'text');
-      if (p.type === 'label' && p.localize !== false && this.opts.lang) {
+      if (p.type === 'label' && jsonBool(p.localize, true) && this.opts.lang) {
         eff.sourceText = eff.text;
         eff.text = localize(eff.text, this.opts.lang);
       }

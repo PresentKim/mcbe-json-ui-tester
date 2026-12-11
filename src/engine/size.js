@@ -38,13 +38,15 @@ export function parseSize(x) {
     if (t.num !== undefined) { last = readFloat(t.num); dangling = true; continue; }
     if (t.sep === '-') { neg = true; continue; }
     if (t.sep === '+') { neg = false; continue; }
-    if (t.sep === 'px') { terms.push({ v: neg ? -last : last, unit: 'px' }); dangling = false; continue; }
+    // a term whose signed value is 0 is dropped, so "0%c" depends on nothing (NB-304)
+    if (t.sep === 'px') { if (last !== 0) terms.push({ v: neg ? -last : last, unit: 'px' }); dangling = false; continue; }
     if (t.sep !== '%') continue;
     let unit = '%';
     for (const [seq, u] of PERCENT_SUFFIX) {
       if (seq.every((c, k) => toks[i + 1 + k]?.sep === c)) { unit = u; i += seq.length; break; }
     }
-    terms.push({ v: neg ? -last : last, unit });
+    // %cm and %sm keep no coefficient, so a 0 there is kept as the Cinnabar run measured it (LAY-37; NB-304 is unsure)
+    if (last !== 0 || unit === '%cm' || unit === '%sm') terms.push({ v: neg ? -last : last, unit });
     dangling = false;
   }
   return { kind: 'terms', terms, dangling };
