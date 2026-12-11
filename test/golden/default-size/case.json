@@ -1,0 +1,9 @@
+{
+ "what": "An image with no size inside a 120 x 8 panel. NB-305 (code): a missing size is 100% of the parent, so the green image covers the whole 120 px grey ruler. A small square means the image takes its texture's size instead.",
+ "root": "golden_default_size.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": [],
+ "tester_draws": "green 120 px (NB-305)"
+}

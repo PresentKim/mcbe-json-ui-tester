@@ -1,0 +1,81 @@
+{
+ "namespace": "golden_stack_percent",
+ "root": {
+  "type": "panel",
+  "size": [
+   200,
+   14
+  ],
+  "controls": [
+   {
+    "s": {
+     "type": "stack_panel",
+     "orientation": "horizontal",
+     "size": [
+      120,
+      8
+     ],
+     "anchor_from": "top_left",
+     "anchor_to": "top_left",
+     "controls": [
+      {
+       "red": {
+        "type": "image",
+        "texture": "textures/ui/White",
+        "color": [
+         1,
+         0.2,
+         0.2
+        ],
+        "size": [
+         20,
+         8
+        ],
+        "anchor_from": "top_left",
+        "anchor_to": "top_left"
+       }
+      },
+      {
+       "green": {
+        "type": "image",
+        "texture": "textures/ui/White",
+        "color": [
+         0.2,
+         1,
+         0.2
+        ],
+        "size": [
+         "100%",
+         8
+        ],
+        "anchor_from": "top_left",
+        "anchor_to": "top_left"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "ruler": {
+     "type": "image",
+     "texture": "textures/ui/White",
+     "color": [
+      0.6,
+      0.6,
+      0.6
+     ],
+     "size": [
+      120,
+      2
+     ],
+     "anchor_from": "top_left",
+     "anchor_to": "top_left",
+     "offset": [
+      0,
+      10
+     ]
+    }
+   }
+  ]
+ }
+}

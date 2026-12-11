@@ -1,0 +1,6 @@
+{
+ "ui_defs": [
+  "ui/golden_same_name_a.json",
+  "ui/golden_same_name_b.json"
+ ]
+}

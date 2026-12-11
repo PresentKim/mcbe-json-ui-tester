@@ -1,0 +1,25 @@
+{
+ "namespace": "golden_same_name",
+ "root": {
+  "type": "panel",
+  "size": [
+   200,
+   12
+  ],
+  "controls": [
+   {
+    "pick@golden_same_name.pick": {}
+   }
+  ]
+ },
+ "pick": {
+  "type": "label",
+  "text": "first file wins",
+  "size": [
+   200,
+   10
+  ],
+  "anchor_from": "top_left",
+  "anchor_to": "top_left"
+ }
+}

@@ -8,6 +8,7 @@ and checks it against what the client printed and drew.
 | `pack/ui/...` | The UI files. Each case has its own namespace and a `root` definition |
 | `case.json` | `what` the case checks, `root`, the `client` version and `measured` date, `known_missing` and `known_extra` |
 | `content-log.txt` | The client's Content Log while the case was on screen, as saved (`[UI][error]-...` lines). Absent until measured |
+| `tester_draws` in `case.json` | For a case that is read from the screen rather than the log: what the tester draws today, to hold against a screenshot |
 | `labels.json` | Optional: control name to the text the client drew, for labels whose text comes from a binding |
 
 `known_missing` lists client lines the tester does not give yet, and `known_extra` lists client messages the tester

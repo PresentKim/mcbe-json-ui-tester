@@ -24,8 +24,11 @@ for (const name of cases) {
   }
   entries.push({ [`${name.replace(/-/g, '_')}@${c.root}`]: {} });
 }
-// The cases stack in the top-left corner of the HUD, each after a label with its folder name.
-const kit = { namespace: 'golden_kit', stack: { type: 'stack_panel', anchor_from: 'top_left', anchor_to: 'top_left', offset: [4, 4], size: [220, '100%c'], layer: 200, controls: entries.flatMap((e, i) => [{ [`title_${i}`]: { type: 'label', text: `§e${cases[i]}`, size: ['100%', 10] } }, e]) } };
+// The cases stack in two columns from the top-left corner of the HUD, each after a label with its folder name, so
+// that all of them fit on a 240 px tall screen.
+const half = Math.ceil(entries.length / 2);
+const column = (from, to) => ({ type: 'stack_panel', size: [210, '100%c'], controls: entries.slice(from, to).flatMap((e, k) => [{ [`title_${from + k}`]: { type: 'label', text: `§e${cases[from + k]}`, size: ['100%', 10] } }, e]) });
+const kit = { namespace: 'golden_kit', stack: { type: 'stack_panel', orientation: 'horizontal', anchor_from: 'top_left', anchor_to: 'top_left', offset: [4, 4], size: ['100%c', '100%cm'], layer: 200, controls: [{ left: column(0, half) }, { right: column(half, entries.length) }] } };
 fs.writeFileSync(path.join(out, 'ui', 'golden_kit.json'), JSON.stringify(kit, null, 1));
 uiDefs.push('ui/golden_kit.json');
 fs.writeFileSync(path.join(out, 'ui', '_ui_defs.json'), JSON.stringify({ ui_defs: uiDefs }, null, 1));

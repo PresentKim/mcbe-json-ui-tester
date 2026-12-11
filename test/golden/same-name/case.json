@@ -1,0 +1,9 @@
+{
+ "what": "Two files in the same namespace both define pick, and the first file comes first in _ui_defs. NB-205 (code): the definition met first is kept, so the label reads 'first file wins'.",
+ "root": "golden_same_name.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": [],
+ "tester_draws": "'second file wins' (MOD-02); the code says the first file wins (NB-205)"
+}
