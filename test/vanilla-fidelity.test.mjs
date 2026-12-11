@@ -77,17 +77,27 @@ test('a finding that vanilla alone also gives is marked vanilla, one for one', a
 
 test('a saved Content Log is compared with the findings by the client part of each message', async () => {
   const { parseContentLog, compareLog, clientPart } = await import('../src/engine/clientlog.js');
-  const log = parseContentLog("12:00:01[UI][error]-JSON UI control name could not be resolved: 'a' (referenced by control 'b')\n12:00:02[UI][error]-UI control reference not found: 'x.y'\n12:00:03[Scripting][error]-not ui");
-  assert.equal(log.length, 2);
+  // as the 1.26.70.3 client writes them: a context chain, then the message (NB-442)
+  const log = parseContentLog([
+    "12:00:01[UI][error]-UI Control: small_chest_screen | UI Control: inventory | JSON UI control name could not be resolved: 'a' (referenced by control 'b')",
+    "12:00:02[UI][error]-UI control reference not found: 'x'",
+    "12:00:03[Json][error]-UI Control: r | On Control Path: /r/c | Dangling number (no %% or px in Size)",
+    "12:00:04[UI][warning]-UI Control: r | On Control Path: /r/c | JSON UI parse failure - expected a string.",
+    '12:00:05[Scripting][error]-not ui',
+  ].join('\n'));
+  assert.equal(log.length, 4);
+  assert.equal(log[2].text, 'Dangling number (no % or px in Size)');
   const findings = [
-    { level: 'error', msg: "JSON UI control name could not be resolved: 'a' (referenced by control 'b'). The control named 'a' is made after this one [BND-25]" },
+    { level: 'error', msg: "JSON UI control name could not be resolved: 'a' (referenced by control 'b'). The client looks this up while it makes the template of inventory [NB-108]" },
     { level: 'error', msg: 'Type not specified (or @-base not found) for control: z' },
+    { level: 'error', msg: 'JSON UI parse failure - expected a string. anchor_from is read as center [NB-307]' },
     { level: 'warn', msg: 'A tester-only lint [LAY-18]' },
   ];
   assert.deepEqual(compareLog(findings, log), {
-    matched: ["JSON UI control name could not be resolved: 'a' (referenced by control 'b')"],
-    missing: ["UI control reference not found: 'x.y'"],
+    matched: ["JSON UI control name could not be resolved: 'a' (referenced by control 'b')", 'JSON UI parse failure - expected a string.'],
+    missing: ["UI control reference not found: 'x'", 'Dangling number (no % or px in Size)'],
     extra: ['Type not specified (or @-base not found) for control: z'],
+    level: [{ msg: 'JSON UI parse failure - expected a string.', tester: 'error', client: 'warn' }],
   });
   assert.equal(clientPart('A tester-only lint [LAY-18]'), null);
 });

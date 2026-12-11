@@ -102,6 +102,7 @@ if (flag('json')) {
     console.log('\n' + t('Content Log: {matched} lines the tester also gives, {missing} it misses, {extra} it expects that the client did not print', { matched: logCompare.matched.length, missing: logCompare.missing.length, extra: logCompare.extra.length }));
     for (const x of logCompare.missing) console.log(`  - ${x}`);
     for (const x of logCompare.extra) console.log(`  + ${x}`);
+    for (const x of logCompare.level) console.log(`  ~ ${x.msg} (${t('tester {a}, client {b}', { a: x.tester, b: x.client })})`);
   }
 }
 // the exit code follows the pack's own errors; vanilla's own errors don't fail a pack check

@@ -77,8 +77,8 @@ test('ignored takes bools and integers and warns on other values', () => {
   assert.equal(byName.a.ignored, true);
   assert.equal(byName.b.ignored, undefined);
   assert.equal(byName.c.ignored, undefined);
-  const invalid = diags.filter((d) => d.msg === 'An invalid value was provided for "ignored" field.').map((d) => d.where.split('/').pop());
-  assert.deepEqual(invalid, ['b']);
+  const invalid = diags.filter((d) => /NB-260/.test(d.msg)).map((d) => [d.where.split('/').pop(), d.level]);
+  assert.deepEqual(invalid, [['b', 'warn']]);
 });
 
 test('a binding_name expression without #names writes only when it folds to a #name', () => {
@@ -88,7 +88,7 @@ test('a binding_name expression without #names writes only when it folds to a #n
   ] } }, { '#title': 'T' });
   assert.equal(byName.folded.bag.get('#title').v, 'T');
   assert.equal(byName.literal.bag.get('#v'), undefined);
-  assert.ok(diags.some((d) => d.msg === 'Must define a binding name!') || byName.literal.bindDiags.some((d) => d.msg === 'Must define a binding name!'));
+  assert.ok(diags.some((d) => d.msg === 'JSON UI parse failure: Must define a binding name!') || byName.literal.bindDiags.some((d) => d.msg === 'JSON UI parse failure: Must define a binding name!'));
 });
 
 test('an expression binding without override writes each #name it reads', () => {

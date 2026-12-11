@@ -165,16 +165,16 @@ export class AnimRuntime {
       if (init !== undefined) this.write(node, k, init);
       if (inst) this.add(comp, inst);
     }
+    // each element must be an @-reference to an animation that exists; anything else logs and makes nothing (NB-404)
     for (const el of list || []) {
-      if (typeof el === 'string' && !el.startsWith('@')) this.diag(node, t("'{el}' in anims does not start with @. The engine logs a warning and looks it up by name", { el }));
-      if (typeof el !== 'string' && !isObj(el)) continue;
+      if (typeof el !== 'string' || !el.startsWith('@')) { this.diag(node, t("JSON UI parse failure: Invalid anim reference! An anims element must be an @-reference, not {el} [NB-404]", { el: JSON.stringify(el) }), 'error'); continue; }
       const inst = this.build(comp, el);
       if (inst) this.add(comp, inst);
     }
   }
 
-  diag(node, msg) {
-    const d = { level: 'warn', msg, where: pathOf(node) };
+  diag(node, msg, level = 'warn') {
+    const d = { level, msg, where: pathOf(node) };
     (node.animDiags ||= []).push(d);
     (node.bindDiags ||= []).push(d);
   }
@@ -189,7 +189,7 @@ export class AnimRuntime {
         key = qualify(r.replace(/^@/, ''), ns);
         if (names.has(key)) return names.get(key);
         const flat = flatten(this.cat, key, () => {}, node.scope);
-        if (!flat) { this.diag(node, t("Animation '{r}' not found", { r })); return null; }
+        if (!flat) { this.diag(node, t("JSON UI parse failure: Invalid anim reference! Animation '{r}' not found [NB-404]", { r }), 'error'); return null; }
         raw = substitute(flat.props, node.scope, ctx);
         defNs = flat.ns || ns;
       } else raw = substitute(r, node.scope, ctx);

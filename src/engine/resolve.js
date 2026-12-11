@@ -61,6 +61,12 @@ export class Scope {
 }
 const wrap = (x) => (x === undefined ? undefined : fromJson(x));
 
+const namespaces = new WeakMap();
+function hasNamespace(cat, ns) {
+  if (!namespaces.has(cat)) namespaces.set(cat, new Set([...cat.defs.values()].map((d) => d.ns)));
+  return namespaces.get(cat).has(ns);
+}
+
 export function scopeVar(scope) {
   return (n) => wrap(scope.lookup(n, 0, false));
 }
@@ -69,7 +75,8 @@ export function scopeVar(scope) {
 export function flatten(cat, id, diag, scope, seen = new Set()) {
   const def = cat.defs.get(id);
   if (!def) return null;
-  if (seen.has(id)) { diag('error', t('Inheritance cycle: {chain}', { chain: [...seen, id].join(' > ') }), id); return { props: {}, chain: [id], propNs: {}, pathKeys: [] }; }
+  // the client stops a cycle without a log line, filling each member once (NB-217)
+  if (seen.has(id)) { diag('warn', t('Inheritance cycle: {chain}. The client stops it and logs nothing [NB-217]', { chain: [...seen, id].join(' > ') }), id); return { props: {}, chain: [id], propNs: {}, pathKeys: [] }; }
   seen.add(id);
   let base = null;
   if (def.base) {
@@ -85,7 +92,8 @@ export function flatten(cat, id, diag, scope, seen = new Set()) {
     if (baseId === id) { diag('info', t('{id} inherits itself; the client shows it as if it had no base', { id }), id); baseId = null; }
     if (baseId) {
       base = flatten(cat, baseId, diag, scope, seen);
-      if (!base) diag('error', `UI control reference not found: '${baseId}'`, id);
+      // a definition's own base that is missing: the client merges nothing and logs nothing (NB-217)
+      if (!base) diag('warn', t("{id} is based on '{base}', which does not exist. The client logs nothing and uses only this definition's own properties [NB-217]", { id, base: baseId }), id);
     }
   }
   const props = { ...(base ? base.props : {}) };
@@ -156,7 +164,9 @@ function forceEvaluate(raw, scope) {
   return { value: fromJson(v ?? null), note };
 }
 
-const INVALID_IGNORED = 'An invalid value was provided for "ignored" field.';
+// The client turns only a boolean or a whole number into ignored, and logs nothing for anything else (NB-260); the
+// tester still points it out, in its own words.
+const INVALID_IGNORED = () => t('ignored is not a boolean or a whole number, so the client reads it as false and logs nothing [NB-260]');
 
 function evalGate(expr, scope) {
   const { value: v, note, error } = forceEvaluate(expr, scope);
@@ -164,7 +174,7 @@ function evalGate(expr, scope) {
   if (v.k === 'bool') return { value: v.v, note };
   if (v.k === 'int') return { value: v.v !== 0, note };
   if (v.k === 'null' || (v.k === 'str' && v.v.length > 1 && v.v.startsWith('#'))) return { value: false, note };
-  return { value: false, note, error: INVALID_IGNORED };
+  return { value: false, note, error: INVALID_IGNORED(), lint: true };
 }
 
 let nextId = 1;
@@ -186,7 +196,14 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
     }
     if (id) {
       const f = flatten(cat, id, (lv, m, w) => env.diags.push({ level: lv, msg: m, where: w }), frame);
-      if (!f) diag('error', `UI control reference not found: '${id}'`);
+      // the client names only the definition, not its namespace, and says nothing when the namespace itself is
+      // missing; either way the control is made from its own properties (NB-206, NB-207)
+      if (!f) {
+        const dot = id.indexOf('.');
+        const ns = dot < 0 ? '' : id.slice(0, dot), bare = dot < 0 ? id : id.slice(dot + 1);
+        if (hasNamespace(cat, ns)) diag('error', `UI control reference not found: '${bare}'`);
+        else diag('warn', t("UI control reference '{id}': no file has the namespace '{ns}', so the client logs nothing and makes this control from its own properties [NB-206]", { id, ns }));
+      }
       else flat = f;
     }
   }
@@ -219,7 +236,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   // ignored is evaluated in the parent scope, before this control's own $ and variables (FILE-34, FILE-43)
   if (props.ignored !== undefined) {
     const g = evalGate(props.ignored, parentScope);
-    if (g.error) ndiag('error', g.error);
+    if (g.error) ndiag(g.lint ? 'warn' : 'error', g.error);
     if (g.note) node.diags.push({ level: 'info', msg: g.note });
     if (g.value) { node.ignored = true; node.type = props.type || null; return node; }
     // a gate that only this control declares is invisible to its own ignored

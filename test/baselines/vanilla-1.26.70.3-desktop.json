@@ -5,7 +5,7 @@
   "authentication.auth_screen": {
    "error Type not specified (…) for control: demo": 1,
    "error Type not specified (…) for control: welcome": 1,
-   "error UI control reference not found: '…'": 2
+   "warn UI control reference '…': no file has the namespace '…', so the client logs nothing and makes this control from its own properties [NB-N]": 2
   },
   "chat.chat_screen": {
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 2
@@ -36,30 +36,32 @@
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 4
   },
   "day_one_experience.advanced_worlds_screen": {
-   "error UI control reference not found: '…'": 1
+   "warn day_one_experience.advanced_worlds_screen is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1
   },
   "day_one_experience.default_wizard_screen": {
-   "error UI control reference not found: '…'": 1
+   "warn day_one_experience.advanced_worlds_screen is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1
   },
   "day_one_experience.wizard_screen": {
-   "error UI control reference not found: '…'": 1,
+   "warn day_one_experience.advanced_worlds_screen is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1,
    "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
   },
   "how_to_play_common.dynamic_dialog_screen": {
    "error UI control reference not found: '…'": 1
   },
   "invite.invite_screen": {
-   "error UI control reference not found: '…'": 8
+   "warn invite.frame_label is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 8
   },
   "local_world_picker.local_world_picker_screen": {
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 2
   },
   "patch_notes.patch_notes_screen": {
-   "error Must define a binding name!": 3,
+   "error Data bindings must have at least one property to bind!": 3,
+   "error JSON UI parse failure: Must define a binding name!": 3,
    "warn Unknown binding_type '…', read as global [BND-N]": 3
   },
   "patch_notes.sunsetting_screen": {
-   "error Must define a binding name!": 3,
+   "error Data bindings must have at least one property to bind!": 3,
+   "error JSON UI parse failure: Must define a binding name!": 3,
    "warn Unknown binding_type '…', read as global [BND-N]": 3
   },
   "permissions.permissions_screen": {
@@ -69,7 +71,7 @@
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 2
   },
   "progress.realms_stories_loading_progress_screen": {
-   "error UI control reference not found: '…'": 1
+   "warn progress.realms_loading_background is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1
   },
   "realms_allowlist.realms_allowlist_screen": {
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 3,
@@ -98,7 +100,7 @@
   },
   "third_party_store.third_party_store_screen": {
    "error Type not specified (…) for control: root_screen_panel": 1,
-   "error UI control reference not found: '…'": 1
+   "warn UI control reference '…': no file has the namespace '…', so the client logs nothing and makes this control from its own properties [NB-N]": 1
   },
   "world_conversion_complete.world_conversion_complete_screen": {
    "warn Label covered by bg_image [LAY-N]": 1

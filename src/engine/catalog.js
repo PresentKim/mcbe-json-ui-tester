@@ -77,8 +77,9 @@ export function buildCatalog(packs, opts = {}) {
       const doc = r.value;
       let ns = doc.namespace || pathNamespace.get(path);
       if (!ns) {
-        diag('error', t('No namespace'), where);
-        continue;
+        // a file without a namespace puts its definitions in _root, with no log line (NB-202)
+        ns = '_root';
+        diag('warn', t('No namespace: the client puts these definitions in the namespace _root and logs nothing [NB-202]'), where);
       }
       if (!pathNamespace.has(path)) pathNamespace.set(path, ns);
       const samePathRedef = seenOnce;

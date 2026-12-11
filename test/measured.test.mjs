@@ -11,8 +11,26 @@ const pack = (defs) => ({ name: 'p', files: { 'ui/_ui_defs.json': JSON.stringify
 const label = (props) => ({ type: 'label', text: '#text', ...props });
 const view = (src) => ({ binding_type: 'view', source_property_name: src, target_property_name: '#text' });
 
+// The client computes a view binding only from the source control's property bag (NB-149), so a screen binds the
+// globals a view reads first, as vanilla always does. These fixtures write only the view; this adds the global
+// binding for each global it reads.
+function bindGlobals(o, globals) {
+  if (Array.isArray(o)) { o.forEach((x) => bindGlobals(x, globals)); return o; }
+  if (!o || typeof o !== 'object') return o;
+  if (Array.isArray(o.bindings)) {
+    const have = new Set(o.bindings.map((b) => b?.binding_name_override || b?.binding_name).filter(Boolean));
+    const add = [];
+    for (const b of o.bindings) if (b?.binding_type === 'view' && !b.source_control_name && typeof b.source_property_name === 'string') {
+      for (const m of b.source_property_name.match(/#[\w.]+/g) || []) if (m in globals && !have.has(m)) { have.add(m); add.push({ binding_name: m }); }
+    }
+    o.bindings = [...add, ...o.bindings];
+  }
+  for (const v of Object.values(o)) bindGlobals(v, globals);
+  return o;
+}
+
 function run(defs, globals = {}, opts = { measured: true }, env = {}, collections = {}) {
-  const cat = buildCatalog([pack(defs)]);
+  const cat = buildCatalog([pack(bindGlobals(structuredClone(defs), globals))]);
   const { tree } = buildTree(cat, 'n.r', env);
   const s = new Session(cat, tree, opts);
   s.run({ globals, collections, factories: {} });
@@ -24,7 +42,7 @@ function run(defs, globals = {}, opts = { measured: true }, env = {}, collection
 for (const measured of [true, false]) {
   test(`$ inside a view expression is substituted as text (measured: ${measured})`, () => {
     const { byName } = run({ r: { type: 'panel', controls: [
-      { a: label({ $v: 'hover_text', bindings: [view("('#' + $v)")] }) },
+      { a: label({ $v: 'hover_text', bindings: [{ binding_name: '#hover_text' }, view("('#' + $v)")] }) },
       { b: label({ $skip: '%.3s', bindings: [view('($skip * #hover_text)')] }) },
       { c: label({ $m: "'ab'", bindings: [view('(#marked - $m)')] }) },
     ] } }, { '#hover_text': 'hello', '#marked': 'abcd' }, { measured });
@@ -166,7 +184,7 @@ test('a length computed from #form_button_contents builds nothing (COL-36)', () 
 });
 
 test('#form_button_length keeps the largest form seen in the session (COL-34)', () => {
-  const cat = buildCatalog([pack({ r: label({ bindings: [{ binding_type: 'view', source_property_name: "('n' + #form_button_length)", target_property_name: '#text' }] }) })]);
+  const cat = buildCatalog([pack({ r: label({ bindings: [{ binding_name: '#form_button_length' }, { binding_type: 'view', source_property_name: "('n' + #form_button_length)", target_property_name: '#text' }] }) })]);
   const { tree } = buildTree(cat, 'n.r');
   const s = new Session(cat, tree, { measured: true });
   const host = (n) => ({ globals: { '#form_button_length': n }, collections: {}, factories: {} });

@@ -105,6 +105,8 @@ export function walk(node, fn, includeIgnored = false) {
   for (const c of node.children) walk(c, fn, includeIgnored);
 }
 
+const STRING_FIELDS = ['binding_name_override', 'binding_collection_name', 'binding_collection_prefix', 'source_control_name', 'target_property_name'];
+
 // The nearest factory or grid cell that holds a control, if any.
 function cellOf(node) {
   for (let n = node; n; n = n.parent) if (n.fromFactory) return n;
@@ -308,7 +310,7 @@ export class Session {
     }
     if (isObj(p.factory)) {
       const f = p.factory;
-      if (!f.name && p.type !== 'factory') this.diag(node, 'error', 'The factory name should not be empty!');
+      if (!f.name) this.diag(node, 'error', 'JSON UI parse failure: The factory name should not be empty!');
       return { name: f.name || node.name, control_name: f.control_name, control_ids: f.control_ids, max: f.max_children_size, vars: f.factory_variables, insert: f.insert_location };
     }
     return null;
@@ -393,7 +395,7 @@ export class Session {
             const scope = new Scope(node.scope, `factory:${info.name}`);
             for (const [k, v] of Object.entries(this.host.factories?.[info.name]?.vars || {})) scope.declare(k, v);
             if (Array.isArray(info.vars)) for (const v of info.vars) {
-              if (typeof v !== 'string') { this.diag(node, 'error', 'factory_variables should all be strings of json variables created higher up the tree.'); continue; }
+              if (typeof v !== 'string') { this.diag(node, 'error', 'JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.'); continue; }
               const val = node.scope.lookup(v);
               if (val === undefined) this.diag(node, 'warn', `Expected variable not found in ancestor tree: '${v}'`);
               else scope.declare(v, val);
@@ -468,33 +470,58 @@ export class Session {
       const bs = node.props.bindings;
       node.droppedBindings = false;
       if (bs === undefined) return;
-      if (!Array.isArray(bs)) { this.diag(node, 'error', 'Must define bindings as an array.'); return; }
+      if (!Array.isArray(bs)) { this.diag(node, 'error', 'JSON UI parse failure: Must define bindings as an array.'); return; }
       bs.forEach((b, i) => {
         if (!isObj(b) || elementIgnored(b, node)) return;
-        // a view expression without any #property: only this binding fails, the rest of the array still runs (BND-05)
-        if (b.binding_type === 'view' && typeof b.source_property_name === 'string' && b.source_property_name !== '' && !b.source_property_name.includes('#')) {
-          this.diag(node, 'error', t("Must define a source property name in the binding! The expression has no '#', so this binding does nothing [BND-05]"));
-          return;
-        }
+        // The client reads every field before it looks at the type; a field that should be a string and is not logs a
+        // warning and takes its default (NB-141, NB-142).
         let type = b.binding_type ?? 'global';
-        if (!TYPES.includes(type)) { this.diag(node, 'warn', t("Unknown binding_type '{type}', read as global [BND-22]", { type })); type = 'global'; }
-        if (type === 'none') return;
+        if (typeof type !== 'string') { this.diag(node, 'warn', 'JSON UI parse failure - expected a string.'); type = 'global'; }
+        else if (!TYPES.includes(type)) { this.diag(node, 'warn', t("Unknown binding_type '{type}', read as global [BND-22]", { type })); type = 'global'; }
+        for (const f of STRING_FIELDS) if (b[f] != null && typeof b[f] !== 'string') this.diag(node, 'warn', 'JSON UI parse failure - expected a string.');
         let cond = b.binding_condition ?? 'none';
-        if (typeof cond !== 'string') { this.diag(node, 'error', 'JSON UI parse failure - expected a string.'); cond = 'none'; }
-        if (!CONDITIONS.includes(cond)) { this.diag(node, 'warn', t("Unknown binding_condition '{cond}', read as none [BND-35]", { cond })); cond = 'none'; }
+        if (typeof cond !== 'string') { this.diag(node, 'warn', 'JSON UI parse failure - expected a string.'); cond = 'none'; }
+        else if (!CONDITIONS.includes(cond)) { this.diag(node, 'warn', t("Unknown binding_condition '{cond}', read as none [BND-35]", { cond })); cond = 'none'; }
+        if (type === 'none') return;
+        // a view binding has no condition: the client always registers it with none (NB-145)
+        if (type === 'view') { if (this.checkView(node, b)) views.push({ node, b, i }); return; }
+        if (!this.checkDirect(node, b, type)) return;
         if (!this.conditionAllows(node, i, cond)) return;
-        if (type === 'view') { views.push({ node, b, i }); return; }
         this.bindDirect(node, b, type);
       });
     });
-    // view bindings run until nothing changes (CN-36)
-    let rounds = 0;
-    for (; rounds < 32; rounds++) {
-      let changed = false;
-      for (const v of views) if (this.bindView(v.node, v.b)) changed = true;
-      if (!changed) break;
+    // view bindings run until nothing changes (CN-36). The client passes a changed value on to the bindings that read
+    // it, and past 19 steps it stops passing it and logs a loop, cycle or not (NB-150).
+    let rounds = 0, last = [];
+    for (; rounds < 19; rounds++) {
+      last = views.filter((v) => this.bindView(v.node, v.b));
+      if (!last.length) break;
     }
-    if (rounds === 32) this.diag(this.tree, 'warn', t('View bindings do not settle (binding loop)'));
+    if (rounds === 19) for (const v of last) this.diag(v.node, 'error', `JSON UI binding loop detected: View bindings on property '${v.b.target_property_name}' form a cycle`);
+  }
+
+  // Parse-time checks of a view binding, in the client's order. Each is logged and the binding is still kept (NB-145).
+  checkView(node, b) {
+    const src = b.source_property_name, tgt = b.target_property_name;
+    let ok = true;
+    if (typeof src !== 'string' || src === '') { this.diag(node, 'error', 'JSON UI parse failure: Must define a source property name in the binding!'); ok = false; }
+    // a view expression without any #property: only this binding fails, the rest of the array still runs (BND-05)
+    else if (!src.includes('#')) { this.diag(node, 'error', t("JSON UI parse failure: Must define a source property name in the binding! The expression has no '#', so this binding does nothing [BND-05]")); ok = false; }
+    if (typeof tgt !== 'string' || tgt === '') { this.diag(node, 'error', 'JSON UI parse failure: Must define a target property name in the binding!'); ok = false; }
+    if (b.resolve_ancestor_scope && b.resolve_sibling_scope) this.diag(node, 'error', 'JSON UI parse failure: resolve_ancestor_scope and resolve_sibling_scope cannot both be set!');
+    return ok;
+  }
+
+  // Parse-time checks of a global or collection binding (NB-147): an empty name list, then the collection name,
+  // then the empty record.
+  checkDirect(node, b, type) {
+    if (type === 'collection_details') return true;
+    const named = !!this.bindingSource(node, b.binding_name);
+    const coll = type !== 'collection' || (typeof b.binding_collection_name === 'string' && b.binding_collection_name !== '');
+    if (!named) this.diag(node, 'error', 'JSON UI parse failure: Must define a binding name!');
+    if (!coll) this.diag(node, 'error', 'JSON UI parse failure: Must define a collection name for the binding!');
+    if (!named) this.diag(node, 'error', 'Data bindings must have at least one property to bind!');
+    return named && coll;
   }
 
   conditionAllows(node, i, cond) {
@@ -546,13 +573,13 @@ export class Session {
       return;
     }
     const src = this.bindingSource(node, b.binding_name);
-    if (!src) { this.diag(node, 'error', 'Must define a binding name!'); return; }
+    if (!src) return;
     const name = src.expr ?? src.name;
     const override = typeof b.binding_name_override === 'string' && b.binding_name_override !== '' ? b.binding_name_override : null;
     const target = override || name;
     if (type === 'collection') {
       const cname = b.binding_collection_name;
-      if (!cname) { this.diag(node, 'error', 'Must define a collection name for the binding!'); return; }
+      if (!cname) return;
       const read = (k) => { const v = this.collectionValue(node, cname, k); return v === undefined ? undefined : fromJson(v); };
       if (src.expr) {
         // vanilla 1.26.70.3 writes (not #is_selected_slot) this way in 1,218 inventory cells without trouble, so only the
@@ -641,7 +668,7 @@ export class Session {
     const scn = b.source_control_name;
     if (!scn) return node;
     let sib = !!b.resolve_sibling_scope, anc = !!b.resolve_ancestor_scope;
-    if (sib && anc) { this.diag(node, 'error', 'resolve_ancestor_scope and resolve_sibling_scope cannot both be set!'); anc = false; }
+    if (sib && anc) anc = false; // logged at parse; the client goes on with sibling scope (NB-101)
     if (anc) {
       for (let n = node; n; n = n.parent) if (n.name === scn) return n;
       return null;
@@ -749,9 +776,7 @@ export class Session {
 
   bindView(node, b) {
     const src = b.source_property_name, tgt = b.target_property_name;
-    if (typeof src !== 'string' || src === '') { this.diag(node, 'error', 'Must define a source property name in the binding!'); return false; }
-    if (typeof tgt !== 'string' || tgt === '') { this.diag(node, 'error', 'Must define a target property name in the binding!'); return false; }
-    if (!src.includes('#')) { this.diag(node, 'error', 'Must define a source property name in the binding!'); return false; }
+    if (typeof src !== 'string' || typeof tgt !== 'string' || !src.includes('#') || tgt === '') return false;
     const source = this.findSource(node, b);
     if (!source) {
       this.diagOnce(node, 'error', this.notFound(node, b));
@@ -761,7 +786,8 @@ export class Session {
     const prop = (n) => {
       const v = source.bag?.get(n);
       if (v !== undefined) return v;
-      return named ? undefined : this.globalValue(n); // unnamed view falls back to the screen controller (CN-36)
+      // the client reads a view binding only from the source control's property bag (NB-149); CN-36 also read the screen controller
+      return named || this.opts.measured ? undefined : this.globalValue(n);
     };
     let r;
     if (/^#[^\s()]+$/.test(src)) r = { value: prop(src) ?? fromJson(null), error: null };
@@ -771,7 +797,7 @@ export class Session {
     }
     if (r.error) {
       const hints = lintExpression(src);
-      if (!node.reportedExpr) { this.diag(node, 'error', `Invalid expression: ${src}${hints.length ? ' — ' + hints.join(' / ') : ''}`); node.reportedExpr = true; }
+      if (!node.reportedExpr) { this.diag(node, 'error', `JSON UI parse failure: Invalid expression. ${src}${hints.length ? ' — ' + hints.join(' / ') : ''}`); node.reportedExpr = true; }
       return false;
     }
     return this.write(node, tgt, r.value);

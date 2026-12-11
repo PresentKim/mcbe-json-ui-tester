@@ -530,11 +530,14 @@ export function findLayoutIssues(nodes) {
   for (const n of nodes) {
     for (const k of ['size', 'offset', 'min_size', 'max_size']) {
       const v = n.props[k];
-      if (v !== undefined && v !== null && !Array.isArray(v) && !isAnimRef(v) && !(typeof v === 'string' && v.startsWith('$'))) out.push({ node: n, level: 'warn', msg: t('{k} is not an array ({v}). The engine logs "expected an array" and reads both axes as default', { k, v: JSON.stringify(v) }) });
+      if (v !== undefined && v !== null && !Array.isArray(v) && !isAnimRef(v) && !(typeof v === 'string' && v.startsWith('$'))) out.push({ node: n, level: 'warn', msg: t('{k} is not an array ({v}), so the client reads both axes as default and logs nothing [NB-301]', { k, v: JSON.stringify(v) }) });
     }
     for (const k of ['anchor_from', 'anchor_to']) {
       const v = n.props[k];
-      if (v !== undefined && !ANCHORS.includes(v)) out.push({ node: n, level: 'warn', msg: t("{k} '{v}' is not one of the engine's 9 anchor names, so it is read as center", { k, v }) });
+      // an unknown name is an error, a value that is not a string a warning, and null nothing; all read as center (NB-307)
+      if (v === undefined || v === null || ANCHORS.includes(v)) continue;
+      if (typeof v !== 'string') out.push({ node: n, level: 'warn', msg: t('JSON UI parse failure - expected a string. {k} is read as center [NB-307]', { k }) });
+      else out.push({ node: n, level: 'error', msg: t("JSON UI unrecognized anchor or alignment value: '{v}'. {k} is read as center [NB-307]", { k, v }) });
     }
   }
   const shown = nodes.filter((n) => n.effVisible && n.rect && n.rect.w > 0 && n.rect.h > 0);
