@@ -82,12 +82,12 @@
    "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
   },
   "patch_notes.patch_notes_screen": {
-   "error Must define a binding name!": 9,
-   "warn Unknown binding_type '…', read as global [BND-N]": 9
+   "error Must define a binding name!": 3,
+   "warn Unknown binding_type '…', read as global [BND-N]": 3
   },
   "patch_notes.sunsetting_screen": {
-   "error Must define a binding name!": 9,
-   "warn Unknown binding_type '…', read as global [BND-N]": 9
+   "error Must define a binding name!": 3,
+   "warn Unknown binding_type '…', read as global [BND-N]": 3
   },
   "permissions.permissions_screen": {
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 4

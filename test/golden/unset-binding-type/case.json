@@ -1,0 +1,8 @@
+{
+ "what": "binding_type set to a variable that nothing sets (vanilla patch_notes uses $store_factory_collection_details this way).",
+ "root": "golden_unset_binding_type.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": []
+}

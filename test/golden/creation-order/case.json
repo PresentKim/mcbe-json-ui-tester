@@ -1,0 +1,8 @@
+{
+ "what": "Which named controls a default-scope view binding finds: earlier sibling, later sibling, later cousin, own descendant, ancestor, and a later sibling with resolve_sibling_scope.",
+ "root": "golden_creation_order.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": []
+}

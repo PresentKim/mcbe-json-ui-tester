@@ -140,7 +140,10 @@ export class Session {
     if (node.anim) for (const k of ANIM_EFF) if (node.anim[k] !== undefined) eff[k] = node.anim[k];
   }
 
+  // The tester binds a control again in each frame and round of a run, where the client binds it once when it makes
+  // it, so the same message for the same control is kept once per run.
   diag(node, level, msg) {
+    if ((node.bindDiags || []).some((d) => d.msg === msg && d.level === level)) return;
     const d = { level, msg, where: pathOf(node) };
     (node.bindDiags ||= []).push(d);
   }

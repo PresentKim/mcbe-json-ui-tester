@@ -24,7 +24,7 @@
 | 식 실험 | 바인딩 식과 속성 주머니를 넣으면 값과 함정을 바로 보여 준다 |
 | 아이템 아이콘 | `inventory_item_renderer`의 `#item_id_aux`(숫자 ID × 65536 + 데이터)와 상자 칸의 `#item_renderer_data`를 바닐라 아이템 아이콘으로 그린다. 블록은 인벤토리처럼 윗면·옆면 세 면의 입체, 꽃·횃불 같은 것은 납작한 그림 |
 
-검증: 식 평가기는 Cinnabar(배드락 클라이언트 재구성) 평가기의 실행 결과 42건과 모두 같은 값을 내고, 크기 식도 16건이 같다. 실제 서버 팩(폼 레이아웃 13종, 버튼 93개짜리 분할 화면, 상자 기계 창, HUD 사이드바를 쓰는 리소스팩 5개 스택)을 해석 오류 없이 돌린다. 뷰 바인딩의 `source_control_name`은 Windows 1.26.70.3에서 잰 생성 순서를 따른다. 읽는 컨트롤보다 나중에 만들어지는 컨트롤은 찾지 못하고, 클라이언트와 같은 `JSON UI control name could not be resolved` 오류를 낸다(BND-25). 테스트는 250건이다.
+검증: 식 평가기는 Cinnabar(배드락 클라이언트 재구성) 평가기의 실행 결과 42건과 모두 같은 값을 내고, 크기 식도 16건이 같다. 실제 서버 팩(폼 레이아웃 13종, 버튼 93개짜리 분할 화면, 상자 기계 창, HUD 사이드바를 쓰는 리소스팩 5개 스택)을 해석 오류 없이 돌린다. 뷰 바인딩의 `source_control_name`은 Windows 1.26.70.3에서 잰 생성 순서를 따른다. 읽는 컨트롤보다 나중에 만들어지는 컨트롤은 찾지 못하고, 클라이언트와 같은 `JSON UI control name could not be resolved` 오류를 낸다(BND-25). 테스트는 252건이다.
 
 ## 2. 쓰는 법
 
@@ -87,7 +87,7 @@ node cli.mjs --vanilla ../bedrock-samples/resource_pack --pack ./my_rp --root se
 
 진단과 보이는 라벨(글자, 위치)을 찍고(기본 영어, `--ui-lang ko`면 한국어), `error` 진단이 있으면 종료 코드 1을 낸다. `--json`이면 JSON으로, `--cn`이면 CN 모델로, `--host hud --hud-title T --actionbar A`면 HUD로 돈다. `--sample`은 내장 예제 팩을 얹는다. AI 에이전트나 CI가 리소스팩을 고친 뒤 정적 시뮬레이션으로 쓸 수 있다.
 
-클라이언트는 바닐라 자체의 문제를 팩이 있든 없든 로그에 남긴다. 그래서 명령줄은 같은 화면을 바닐라만으로 한 번 더 만들어, 바닐라에서도 나오는 진단은 팩의 진단과 따로 센다. 종료 코드는 팩의 오류만 따른다. `--show-vanilla`는 바닐라 진단까지 찍고, `--json`은 진단마다 `origin`(`pack` 또는 `vanilla`)을 붙이고, `--explain`은 인용한 가이드 규칙의 문장을 함께 찍는다. 앱도 같다. "바닐라 자체 진단 보기"를 켜야 바닐라 진단이 보이고, 진단마다 규칙 문장이 붙는다.
+클라이언트는 바닐라 자체의 문제를 팩이 있든 없든 로그에 남긴다. 그래서 명령줄은 같은 화면을 바닐라만으로 한 번 더 만들어, 바닐라에서도 나오는 진단은 팩의 진단과 따로 센다. 종료 코드는 팩의 오류만 따른다. `--show-vanilla`는 바닐라 진단까지 찍고, `--json`은 진단마다 `origin`(`pack` 또는 `vanilla`)을 붙이고, `--explain`은 인용한 가이드 규칙의 문장을 함께 찍는다. `--content-log 저장한.log`는 같은 화면의 실제 클라이언트 콘텐츠 로그와 비교해, 테스터가 놓친 클라이언트 줄(`-`)과 클라이언트가 내지 않았는데 테스터가 예상한 메시지(`+`)를 찍는다. 앱도 같다. "바닐라 자체 진단 보기"를 켜야 바닐라 진단이 보이고, 진단마다 규칙 문장이 붙는다.
 
 ### 2.4 테스트
 
@@ -98,7 +98,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `tools/vanilla-sweep.mjs`는 바닐라 1.26.70.3의 `*_screen` 루트 169개를 모두 테스터로 돌린다. 바닐라는 클라이언트에서 정상으로 로드되므로, 나온 진단은 바닐라 자체의 문제이거나 테스터가 클라이언트와 다른 곳이다. `--baseline`은 `test/baselines/`의 기준선에 없는 진단이 생기면 실패한다. CI가 bedrock-samples `8f675ac`로 데스크톱과 휴대폰 두 가지를 돌린다.
 
-250건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
+`test/golden/`에는 실제 클라이언트에서 잰 작은 UI와 그때 나온 콘텐츠 로그가 있다. `test/golden.test.mjs`가 테스터를 그 로그와 대조하고, `node tools/golden-kit.mjs <출력 폴더>`는 모든 사례를 HUD에 띄우는 측정용 리소스팩 하나를 만든다. 아직 재지 않은 사례는 건너뛴다(`test/golden/README.md`).
+
+252건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
 
 ## 3. 규칙 ID와 근거
 
@@ -146,7 +148,10 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 | `src/engine/font.js`, `data/font-metrics.json`, `tools/build-font-metrics.mjs` | 글자 폭과 줄바꿈. 폭표는 설치된 게임의 `font.brarchive`(`default8.png`, `glyph_XX.png`)에서 글자마다 왼쪽·오른쪽 열만 뽑은 숫자다(글꼴 그림은 넣지 않는다) | TXT-* |
 | `src/engine/geometry.js` | 블록 모델(geo.json)을 아이콘이 보는 면으로 바꾸기: 회전, 보이는 면, 깊이 순서, 경계 구 맞춤 | ANI-06 |
 | `cli.mjs`, `serve.mjs` | 명령줄, 로컬 서버 | — |
+| `src/engine/analyze.js` | 화면 하나를 헤드리스로 돌리고 진단을 모으기 | — |
 | `src/engine/origin.js` | 바닐라 자체 진단과 팩 진단 구분 | — |
+| `src/engine/clientlog.js` | 콘텐츠 로그를 읽고 줄을 진단과 맞추기 | — |
+| `test/golden/`, `tools/golden-kit.mjs` | 클라이언트에서 잰 사례와 그것을 띄우는 측정용 팩 | — |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | 바닐라 화면 전수 실행과 그 기준선 | — |
 | `tools/sync-rules.mjs`, `data/rules.json` | bedrock-research의 가이드 규칙 스냅숏 | — |
 | `.github/workflows/pages.yml` | 테스트, 바닐라 전수 실행 기준선 검사, 규칙 검사, `main`에 올 때마다 GitHub Pages 배포 | — |

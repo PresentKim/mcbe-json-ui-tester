@@ -209,6 +209,7 @@ export const KO = {
   '{root}: {defs} definitions, {controls} controls, mode {mode}': '{root}: 정의 {defs}개, 컨트롤 {controls}개, 모드 {mode}',
   '{count} diagnostics': '진단 {count}건',
   '{count} visible labels': '보이는 라벨 {count}개',
+  'Content Log: {matched} lines the tester also gives, {missing} it misses, {extra} it expects that the client did not print': '콘텐츠 로그: 테스터도 내는 줄 {matched}개, 테스터가 놓친 줄 {missing}개, 클라이언트가 내지 않았는데 테스터가 예상한 줄 {extra}개',
   '{id} inherits itself; the client shows it as if it had no base': '{id}가 자기 자신을 상속합니다. 클라이언트는 상속이 없는 것처럼 보여 줍니다',
   '{count} from vanilla alone': '바닐라 자체 진단 {count}개',
   'Vanilla alone gives this too, so the client logs it with or without your pack': '바닐라만으로도 나오는 진단이라 팩이 없어도 클라이언트가 똑같이 기록합니다',

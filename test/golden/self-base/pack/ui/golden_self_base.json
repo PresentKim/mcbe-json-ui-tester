@@ -1,0 +1,23 @@
+{
+ "namespace": "golden_self_base",
+ "root": {
+  "type": "panel",
+  "size": [
+   100,
+   20
+  ],
+  "controls": [
+   {
+    "me@golden_self_base.me": {}
+   }
+  ]
+ },
+ "me@golden_self_base.me": {
+  "type": "label",
+  "text": "self base drawn",
+  "size": [
+   100,
+   10
+  ]
+ }
+}

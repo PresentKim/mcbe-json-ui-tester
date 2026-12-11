@@ -26,7 +26,7 @@ An experimental tool that runs Minecraft Bedrock Edition resource pack JSON UI (
 | Expressions | Type an expression and a property bag to see the value and its traps |
 | Item icons | Draws `#item_id_aux` (numeric ID × 65536 + data) of `inventory_item_renderer` and chest slots as vanilla item icons, blocks as isometric cubes |
 
-Checks: the expression evaluator agrees with all 42 results of the Cinnabar evaluator and the client rules measured on Windows 1.26.65.1; size expressions agree in 18 cases. Real server packs (13 form layouts, a 93 button split screen, a chest machine window, a HUD sidebar, 5 stacked resource packs) run without resolve errors. A view binding's `source_control_name` follows the creation order measured on Windows 1.26.70.3: a control made after the reader is not found and gives the client's `JSON UI control name could not be resolved` error (BND-25). There are 250 tests.
+Checks: the expression evaluator agrees with all 42 results of the Cinnabar evaluator and the client rules measured on Windows 1.26.65.1; size expressions agree in 18 cases. Real server packs (13 form layouts, a 93 button split screen, a chest machine window, a HUD sidebar, 5 stacked resource packs) run without resolve errors. A view binding's `source_control_name` follows the creation order measured on Windows 1.26.70.3: a control made after the reader is not found and gives the client's `JSON UI control name could not be resolved` error (BND-25). There are 252 tests.
 
 ## 2. Usage
 
@@ -84,7 +84,7 @@ node cli.mjs --vanilla ../bedrock-samples/resource_pack --pack ./my_rp --root se
 
 Prints the diagnostics and the visible labels (text and position) and exits with 1 when there is an `error` diagnostic. `--json` prints JSON, `--cn` uses the CN model, `--host hud --hud-title T --actionbar A` runs the HUD, `--sample` adds the built-in sample pack, `--language ko_KR` picks the game language and `--ui-lang ko` prints Korean messages. It works as a static check for AI agents or CI after editing a pack.
 
-The client logs vanilla's own problems with or without your pack, so the CLI also builds the screen from vanilla alone and counts a finding that vanilla gives too apart from yours. The exit code follows your pack's errors only. `--show-vanilla` lists vanilla's findings, `--json` marks each finding with `origin` (`pack` or `vanilla`), and `--explain` prints what each cited rule of the guide says. The app does the same: vanilla's findings are hidden unless "Show vanilla's own" is ticked, and each diagnostic shows its rule's sentence.
+The client logs vanilla's own problems with or without your pack, so the CLI also builds the screen from vanilla alone and counts a finding that vanilla gives too apart from yours. The exit code follows your pack's errors only. `--show-vanilla` lists vanilla's findings, `--json` marks each finding with `origin` (`pack` or `vanilla`), and `--explain` prints what each cited rule of the guide says. `--content-log saved.log` compares with the client's own Content Log of the same screen: it lists the client lines the tester misses (`-`) and the client messages the tester expects that the client did not print (`+`). The app does the same: vanilla's findings are hidden unless "Show vanilla's own" is ticked, and each diagnostic shows its rule's sentence.
 
 ### 2.4 Tests
 
@@ -95,7 +95,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `tools/vanilla-sweep.mjs` runs all 169 `*_screen` roots of vanilla 1.26.70.3 through the tester. Vanilla loads in the client, so each finding is either vanilla's own problem or a place where the tester differs from the client; `--baseline` fails when a screen gets a finding that the baseline in `test/baselines/` doesn't have. CI runs it for desktop and pocket on bedrock-samples `8f675ac`.
 
-250 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
+`test/golden/` holds small UIs measured in the real client with the Content Log they gave; `test/golden.test.mjs` checks the tester against each log, and `node tools/golden-kit.mjs <out dir>` builds one resource pack that puts every case on the HUD for measuring. Cases not yet measured are skipped (see `test/golden/README.md`).
+
+252 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
 
 ## 3. Rule IDs and sources
 
@@ -141,7 +143,10 @@ IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the aut
 | `src/engine/font.js`, `data/font-metrics.json`, `tools/build-font-metrics.mjs` | Text widths and line breaks from the installed game's font advances (no glyph images are included) |
 | `src/engine/geometry.js` | Block models (geo.json) to icon faces |
 | `cli.mjs`, `serve.mjs` | Command line and local server |
+| `src/engine/analyze.js` | One headless run of a screen and all its findings |
 | `src/engine/origin.js` | Tells vanilla's own findings from the pack's |
+| `src/engine/clientlog.js` | Reads a Content Log and matches its lines to findings |
+| `test/golden/`, `tools/golden-kit.mjs` | Cases measured in the client, and the pack that shows them |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | Every vanilla screen through the tester, and the findings it gave |
 | `tools/sync-rules.mjs`, `data/rules.json` | The guide's rules from bedrock-research |
 | `.github/workflows/pages.yml` | Tests, the vanilla sweep against its baseline, the rule check, and the GitHub Pages deploy on every push to `main` |

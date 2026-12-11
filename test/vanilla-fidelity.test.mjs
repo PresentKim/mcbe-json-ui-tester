@@ -74,3 +74,27 @@ test('a finding that vanilla alone also gives is marked vanilla, one for one', a
   const found = markOrigin([{ ...v }, { ...v }, { level: 'error', msg: 'x', where: 'a' }], [{ ...v }]);
   assert.deepEqual(found.map((d) => d.origin), ['vanilla', 'pack', 'pack']);
 });
+
+test('a saved Content Log is compared with the findings by the client part of each message', async () => {
+  const { parseContentLog, compareLog, clientPart } = await import('../src/engine/clientlog.js');
+  const log = parseContentLog("12:00:01[UI][error]-JSON UI control name could not be resolved: 'a' (referenced by control 'b')\n12:00:02[UI][error]-UI control reference not found: 'x.y'\n12:00:03[Scripting][error]-not ui");
+  assert.equal(log.length, 2);
+  const findings = [
+    { level: 'error', msg: "JSON UI control name could not be resolved: 'a' (referenced by control 'b'). The control named 'a' is made after this one [BND-25]" },
+    { level: 'error', msg: 'Type not specified (or @-base not found) for control: z' },
+    { level: 'warn', msg: 'A tester-only lint [LAY-18]' },
+  ];
+  assert.deepEqual(compareLog(findings, log), {
+    matched: ["JSON UI control name could not be resolved: 'a' (referenced by control 'b')"],
+    missing: ["UI control reference not found: 'x.y'"],
+    extra: ['Type not specified (or @-base not found) for control: z'],
+  });
+  assert.equal(clientPart('A tester-only lint [LAY-18]'), null);
+});
+
+test('the same message for the same control is kept once per run, as the client binds a control once', () => {
+  const cat = buildCatalog([{ name: 'p', files: { 'ui/_ui_defs.json': JSON.stringify({ ui_defs: ['ui/n.json'] }), 'ui/n.json': JSON.stringify({ namespace: 'n', r: { type: 'label', text: '#t', bindings: [{ binding_type: '$unset', binding_name: '#t' }] } }) } }]);
+  const { tree } = buildTree(cat, 'n.r');
+  new Session(cat, tree, { measured: true }).run({ globals: {}, collections: {}, factories: {} });
+  assert.equal(tree.bindDiags.filter((d) => /Unknown binding_type/.test(d.msg)).length, 1);
+});

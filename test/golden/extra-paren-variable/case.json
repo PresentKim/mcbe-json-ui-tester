@@ -1,0 +1,8 @@
+{
+ "what": "A variables-block expression with an extra closing parenthesis (vanilla start_screen has one).",
+ "root": "golden_extra_paren_variable.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": []
+}
