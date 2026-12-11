@@ -86,6 +86,7 @@ h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
 .lv.error { color: var(--err); } .lv.warn { color: var(--warn); } .lv.info { color: var(--info); }
 .diaglist .where { display: block; color: var(--muted); font: 11px ui-monospace, monospace; }
 .diaglist li.vanilla { opacity: .55; }
+.diaglist .rule { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .log { padding-left: 18px; font-size: 12px; }
 .exprout { border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 13px ui-monospace, Consolas, monospace; min-height: 40px; }
 .exprout .hint { display: block; font-family: system-ui, sans-serif; }

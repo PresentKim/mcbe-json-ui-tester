@@ -3,8 +3,9 @@
 //   node cli.mjs --vanilla <resource_pack dir> [--pack <dir>]... [--sample] --root <ns.name>
 //                [--host server_form|hud|chest|none] [--title T] [--body B] [--buttons "a;b;c"]
 //                [--slots slots.json] [--hud-title T] [--actionbar A] [--language en_US|ko_KR] [--ui-lang en|ko] [--cn] [--json]
-//                [--platform desktop|pocket] [--show-vanilla] [--no-vanilla-split]
-//   Findings that vanilla alone also gives are counted apart (origin "vanilla" in --json).
+//                [--platform desktop|pocket] [--show-vanilla] [--no-vanilla-split] [--explain]
+//   Findings that vanilla alone also gives are counted apart (origin "vanilla" in --json). --explain adds what
+//   each cited rule of the guide says (data/rules.json, from PresentKim/bedrock-research).
 //   slots.json (chest host): [{ "name": "...", "id_aux": 65536, "count": 1, "durability": 0 }, ...] by slot index
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +42,7 @@ function readPack(dir, name, vanilla) {
 }
 
 if (flag('help') || !opt('root')) {
-  console.log(fs.readFileSync(new URL(import.meta.url)).toString().split('\n').slice(1, 7).join('\n'));
+  console.log(fs.readFileSync(new URL(import.meta.url)).toString().split('\n').slice(1, 9).join('\n'));
   process.exit(opt('root') ? 0 : 1);
 }
 
@@ -99,9 +100,14 @@ if (flag('json')) {
 } else {
   console.log(t('{root}: {defs} definitions, {controls} controls, mode {mode}', { root, defs: cat.defs.size, controls: count, mode: measured ? t('Measured first') : 'CN' }));
   console.log('\n' + t('{count} diagnostics', { count: packFindings.length }));
-  for (const d of packFindings) console.log(`  [${d.level}] ${d.msg}\n          ${d.where || ''}`);
+  const rules = flag('explain') ? JSON.parse(fs.readFileSync(new URL('./data/rules.json', import.meta.url), 'utf8')).rules : {};
+  const show = (d) => {
+    console.log(`  [${d.level}] ${d.msg}\n          ${d.where || ''}`);
+    for (const id of new Set(String(d.msg).match(/\b[A-Z]{2,4}-\d{2,3}\b/g) || [])) if (rules[id]) console.log(`          ${id}: ${rules[id][opt('ui-lang', 'en') === 'ko' ? 'ko' : 'en']}`);
+  };
+  for (const d of packFindings) show(d);
   if (vanillaFindings.length) console.log('\n' + t('{count} more from vanilla alone (the client gives them without your pack too)', { count: vanillaFindings.length }));
-  if (flag('show-vanilla')) for (const d of vanillaFindings) console.log(`  [${d.level}] ${d.msg}\n          ${d.where || ''}`);
+  if (flag('show-vanilla')) for (const d of vanillaFindings) show(d);
   console.log('\n' + t('{count} visible labels', { count: texts.length }));
   for (const label of texts) console.log(`  ${JSON.stringify(label.text)} @ ${label.rect}`);
 }

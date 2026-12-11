@@ -307,6 +307,9 @@ $('language').addEventListener('change', () => loadLang().then(rebuild));
 
 // ---------- item icons ----------
 let itemAtlas = null;
+// The guide's rules, so a diagnostic can show what the rule it cites says (tools/sync-rules.mjs keeps it current).
+let guideRules = null;
+fetch('./data/rules.json').then((r) => (r.ok ? r.json() : null)).then((d) => { guideRules = d?.rules || null; if (guideRules) renderDiags(); }).catch(() => {});
 fetch('./data/item-atlas.json').then((r) => (r.ok ? r.json() : null)).then((a) => { itemAtlas = a; scheduleRender(); }).catch(() => {});
 // A server's own items get their numeric IDs from the server, as the client does (the item
 // registry it sends): a scenario's `items` maps an ID to the identifier, and for a custom block its
@@ -791,6 +794,13 @@ function renderDiags() {
     li.querySelector('.lv').classList.add(d.level);
     li.querySelector('.m').textContent = d.msg;
     li.querySelector('.where').textContent = d.where || '';
+    const rules = guideRules ? [...new Set(String(d.msg).match(/\b[A-Z]{2,4}-\d{2,3}\b/g) || [])].filter((id) => guideRules[id]) : [];
+    for (const id of rules) {
+      const rule = document.createElement('span');
+      rule.className = 'rule';
+      rule.textContent = `${id}: ${guideRules[id][getLocale() === 'ko' ? 'ko' : 'en']}`;
+      li.append(rule);
+    }
     if (d.origin === 'vanilla') { li.classList.add('vanilla'); li.title = t('Vanilla alone gives this too, so the client logs it with or without your pack'); }
     if (d.uid) li.onclick = () => { pick(d.uid); showTab('inspect'); };
     ul.append(li);
