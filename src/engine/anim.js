@@ -208,10 +208,8 @@ export class AnimRuntime {
 
   instance(def, node) {
     const inst = { def, node, elapsed: 0, duration: def.duration, rendered: false, next: null, timer: 0, frame: 0, reversed: false, scale: 1 };
-    if (def.type === 'wait') {
-      const s = node.bag?.get('wait_duration_scaler');
-      if (s && (s.k === 'int' || s.k === 'num')) inst.duration *= s.v;
-    }
+    // wait_duration_scaler: the client has a function that multiplies a wait by it, but nothing calls it, and the
+    // 1.26.70.3 client ended waits at their own length with the bag set to 1000 or 0.001 (ANI-60, NB-609)
     if (def.scaleFromStart) inst.scale = num(node.props.alpha, 1);
     inst.state = this.startState(inst);
     return inst;

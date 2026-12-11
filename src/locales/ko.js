@@ -239,4 +239,7 @@ export const KO = {
   'Focused, drawn as hover (default_focus_precedence {p})': '포커스 받음, hover로 그려짐 (default_focus_precedence {p})',
   'Focused, not drawn until an arrow key (default_focus_precedence {p})': '포커스 받음, 방향키를 누르기 전에는 그려지지 않음 (default_focus_precedence {p})',
   'Candidate (default_focus_precedence {p})': '후보 (default_focus_precedence {p})',
+  'requires {v} evaluates to null, so the client keeps the written text and applies this block. Give the variable a default ($x|default) or compare it, as in ($x = true) [FILE-51]': 'requires {v}의 결과가 null이라 클라이언트는 쓰인 글자를 그대로 두고 이 블록을 적용한다. 변수에 기본값($x|default)을 주거나 ($x = true)처럼 비교한다 [FILE-51]',
+  '{id}: {op} has neither control_name nor where. The client reports a pack error (missingCondition) and does not apply this file [MOD-18]': '{id}: {op}에 control_name도 where도 없다. 클라이언트는 팩 오류(missingCondition)를 내고 이 파일을 적용하지 않는다 [MOD-18]',
+  '{id}: where is not an object, so the client does not compare it and picks the first element of the original array [MOD-18]': '{id}: where가 객체가 아니라 클라이언트는 비교하지 않고 원래 배열의 첫 요소를 고른다 [MOD-18]',
 };

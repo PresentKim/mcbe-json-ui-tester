@@ -125,3 +125,35 @@ test('a longer inheritance cycle reports a cycle instead of throwing', () => {
   const { diags } = buildTree(cat, 'n.r');
   assert.ok(diags.some((d) => /Inheritance cycle/.test(d.msg)));
 });
+
+test('a string where picks the first original element without comparing (MOD-18, measured)', () => {
+  const p = { name: 'p', files: { 'ui/hud.json': JSON.stringify({ root_panel: { modifications: [
+    { array_name: 'controls', operation: 'remove', control_name: 'a' },
+    { array_name: 'controls', operation: 'insert_after', where: 'b', value: [{ x: { type: 'label' } }] },
+  ] } }) } };
+  const cat = buildCatalog([vanilla, p]);
+  assert.deepEqual(kids(buildTree(cat, 'hud.root_panel').tree).map((k) => k[0]), ['x', 'b']);
+  assert.ok(cat.diags.some((d) => /MOD-18/.test(d.msg) && d.level === 'warn'));
+});
+
+test('an object where matches on any one member, and an empty or array where picks nothing (MOD-18)', () => {
+  const v = { name: 'vanilla', vanilla: true, files: {
+    'ui/_ui_defs.json': JSON.stringify({ ui_defs: ['ui/hud.json'] }),
+    'ui/hud.json': JSON.stringify({ namespace: 'hud', root_panel: { type: 'panel', bindings: [{ binding_name: '#a', binding_type: 'global' }, { binding_name: '#b' }] } }),
+  } };
+  const mods = (where) => ({ name: 'p', files: { 'ui/hud.json': JSON.stringify({ root_panel: { modifications: [{ array_name: 'bindings', operation: 'remove', where }] } }) } });
+  const names = (cat) => (buildTree(cat, 'hud.root_panel').tree.props.bindings || []).map((b) => b.binding_name);
+  assert.deepEqual(names(buildCatalog([v, mods({ binding_name: '#b', binding_type: 'none' })])), ['#a']);
+  assert.deepEqual(names(buildCatalog([v, mods({})])), ['#a', '#b']);
+  assert.deepEqual(names(buildCatalog([v, mods([{ binding_name: '#a' }])])), ['#a', '#b']);
+});
+
+test('an operation with neither control_name nor where is a pack error, but insert_back needs none (MOD-18, NB-888)', () => {
+  const p = { name: 'p', files: { 'ui/hud.json': JSON.stringify({ root_panel: { modifications: [
+    { array_name: 'controls', operation: 'remove' },
+    { array_name: 'controls', operation: 'insert_back', value: [{ x: { type: 'label' } }] },
+  ] } }) } };
+  const cat = buildCatalog([vanilla, p]);
+  assert.ok(cat.diags.some((d) => /missingCondition/.test(d.msg) && d.level === 'error'));
+  assert.deepEqual(kids(buildTree(cat, 'hud.root_panel').tree).map((k) => k[0]), ['a', 'b', 'x']);
+});

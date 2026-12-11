@@ -97,3 +97,14 @@ test('%sm leaves out, per axis, only the siblings whose size there starts with %
   layoutTree(tree, { w: 200, h: 200 });
   assert.equal(byName.a[0].rect.w, 30);
 });
+
+test('a trailing space is a dangling number too, and a unit on every number is not (LAY-82, NB-303)', () => {
+  const { tree } = run({ r: { type: 'panel', controls: [
+    { a: { type: 'panel', size: ['10px ', 5] } },
+    { b: { type: 'panel', size: ['50% + 10', 5] } },
+    { c: { type: 'panel', size: ['10 px', 5] } },
+    { d: { type: 'panel', size: ['50% + 10px', 5] } },
+  ] } });
+  const got = issues(tree).filter(([, m]) => m.startsWith('Dangling'));
+  assert.equal(got.length, 2);
+});

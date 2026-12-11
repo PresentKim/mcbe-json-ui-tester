@@ -147,7 +147,7 @@ export function substitute(value, scope, ctx) {
   return value;
 }
 
-function forceEvaluate(raw, scope) {
+function forceEvaluate(raw, scope, { nullAsText = false } = {}) {
   let v = raw, note = null;
   for (let depth = 0; depth < 8 && typeof v === 'string'; depth++) {
     if (v.startsWith('$') && !v.includes(' ')) {
@@ -157,6 +157,9 @@ function forceEvaluate(raw, scope) {
     } else if (v.startsWith('(')) {
       const r = evaluate(v, { variable: scopeVar(scope) });
       if (r.error) return { value: NULL, note, error: t('Expression failed: {v}', { v }) };
+      // a null result leaves the written string in place, so requires reads "($missing)" as a non-empty string
+      // and applies the block (FILE-51, NB-728/NB-732 on Windows 1.26.70.3)
+      if (nullAsText && r.value.k === 'null') return { value: fromJson(v), note, nullText: v };
       if (r.value.k !== 'str' || !r.value.v.startsWith('(')) return { value: r.value, note };
       v = r.value.v;
     } else break;
@@ -249,6 +252,14 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   }
 
   for (const [k, v] of Object.entries(props)) if (k.startsWith('$') && !(inline && k in inline)) frame.declare(k, v, flat.propNs?.[k] || flat.ns);
+  // Which definition wrote a property: a vanilla screen leaves the variables that its screen controller sets unset in
+  // its JSON, so only a variable that a pack's own property names gets the client's warning below
+  node.vanillaDef = flat.chain[0] ? !!cat.defs.get(flat.chain[0])?.vanilla : !!parent?.vanillaDef;
+  const fromVanilla = (k) => {
+    if (inline && k in inline) return !!parent?.vanillaDef;
+    for (const id of flat.chain) { const d = cat.defs.get(id); if (d && k in (d.props || {})) return !!d.vanilla; }
+    return node.vanillaDef; // from a path key or a modification: count it as the definition's own
+  };
   // variables: object or array of objects, a block applies when `requires` holds (FILE-13, CN-18)
   let vars = props.variables;
   if (typeof vars === 'string') vars = frame.lookup(vars);
@@ -256,7 +267,10 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   node.appliedVariables = [];
   for (const b of blocks) {
     if (!isObj(b)) continue;
-    const req = forceEvaluate(b.requires ?? null, frame);
+    // a vanilla requires reads variables that the screen sets at run time, which the tester may lack, so only a
+    // pack's own requires takes the client's null-as-text reading
+    const req = forceEvaluate(b.requires ?? null, frame, { nullAsText: !fromVanilla('variables') });
+    if (req.nullText) ndiag('warn', t('requires {v} evaluates to null, so the client keeps the written text and applies this block. Give the variable a default ($x|default) or compare it, as in ($x = true) [FILE-51]', { v: req.nullText }));
     if (req.note) ndiag('warn', t('requires: {note}. On Windows 1.26.65 a server form window written like this logged over 340,000 "Expected variable not found" warnings and froze the game (measured)', { note: req.note }));
     if (req.error || !truthy(req.value)) continue;
     node.appliedVariables.push(b.requires ?? '(always)');
@@ -266,14 +280,6 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
 
   const sctx = { unresolved: new Set(), diag: ndiag };
   const resolved = {};
-  // Which definition wrote a property: a vanilla screen leaves the variables that its screen controller sets unset in
-  // its JSON, so only a variable that a pack's own property names gets the client's warning below
-  node.vanillaDef = flat.chain[0] ? !!cat.defs.get(flat.chain[0])?.vanilla : !!parent?.vanillaDef;
-  const fromVanilla = (k) => {
-    if (inline && k in inline) return !!parent?.vanillaDef;
-    for (const id of flat.chain) { const d = cat.defs.get(id); if (d && k in (d.props || {})) return !!d.vanilla; }
-    return node.vanillaDef; // from a path key or a modification: count it as the definition's own
-  };
   const packUnset = new Set();
   for (const [k, v] of Object.entries(props)) {
     if (k.startsWith('$') || k === 'variables' || k === 'ignored') continue;

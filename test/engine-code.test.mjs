@@ -96,3 +96,20 @@ test('an expression binding without override writes each #name it reads', () => 
   assert.equal(byName.r.bag.get('#hidden').v, true);
   assert.equal(byName.r.bag.get('(not #hidden)'), undefined);
 });
+
+test('requires on a missing variable keeps the written text and applies (FILE-51, NB-728)', () => {
+  const { diags, byName } = build({ r: { type: 'label', variables: [
+    { requires: '($missing_var)', $a: 'applied' },
+    { requires: '(not $missing_var)', $b: 'applied' },
+    { requires: '($missing_var = true)', $c: 'skipped' },
+    { requires: 'false', $d: 'string applies' },
+    { requires: false, $e: 'skipped' },
+  ] } });
+  const s = byName.r.scope;
+  assert.equal(s.lookup('$a'), 'applied');
+  assert.equal(s.lookup('$b'), 'applied');
+  assert.equal(s.lookup('$c'), undefined);
+  assert.equal(s.lookup('$d'), 'string applies');
+  assert.equal(s.lookup('$e'), undefined);
+  assert.equal(diags.filter((d) => /FILE-51/.test(d.msg)).length, 1);
+});

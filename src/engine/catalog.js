@@ -213,7 +213,18 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
     const original = originals.get(arrayName);
     const isControls = arrayName === 'controls';
     const values = m.value == null ? null : Array.isArray(m.value) ? clone(m.value) : [clone(m.value)];
-    const idx = () => selectIndex(arr, original, { control_name: m.control_name, where: m.where }, isControls);
+    const byName = m.control_name !== undefined && isControls;
+    if (m.control_name === undefined && m.where === undefined && op !== 'insert_back' && op !== 'insert_front') {
+      // MOD-18, NB-888: the client reports a pack error (missingCondition) and drops the file. The tester drops only
+      // this operation
+      diag('error', t('{id}: {op} has neither control_name nor where. The client reports a pack error (missingCondition) and does not apply this file [MOD-18]', { id: def.id, op }), where);
+      continue;
+    }
+    // a string, number or boolean where is not compared: the client takes the first element of the original
+    // array, wherever it is now (MOD-18, NB-885)
+    const scalarWhere = !byName && m.where != null && typeof m.where !== 'object';
+    if (scalarWhere) diag('warn', t('{id}: where is not an object, so the client does not compare it and picks the first element of the original array [MOD-18]', { id: def.id }), where);
+    const idx = () => (scalarWhere ? arr.indexOf([...original][0]) : selectIndex(arr, original, { control_name: m.control_name, where: m.where }, isControls));
     const targetSel = typeof m.target_control === 'string' ? { control_name: m.target_control } : isObj(m.target) ? { where: m.target } : null; // MOD-24
     const tIdx = () => (targetSel ? selectIndex(arr, original, targetSel, isControls) : -1);
     const miss = () => diag('warn', t('{id}: {op} target ({target}) not found', { id: def.id, op, target: m.control_name ?? JSON.stringify(m.where) }), where);
@@ -221,7 +232,8 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
       case 'insert_back': if (values) arr.push(...values); break;
       case 'insert_front': if (values) arr.unshift(...values); break;
       case 'insert_after': case 'insert_before': {
-        const i = idx(); if (i < 0) { miss(); break; }
+        // insert_after on a first element that an earlier operation removed lands at the front (MOD-18, measured)
+        const i = idx(); if (i < 0 && !(scalarWhere && op === 'insert_after')) { miss(); break; }
         if (values) arr.splice(op === 'insert_after' ? i + 1 : i, 0, ...values); break;
       }
       case 'remove': {
