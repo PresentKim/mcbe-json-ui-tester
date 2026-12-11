@@ -1,8 +1,9 @@
 {
  "what": "Which named controls a default-scope view binding finds: earlier sibling, later sibling, later cousin, own descendant, ancestor, and a later sibling with resolve_sibling_scope. From the client's code all of them are found, with no log line (NB-107).",
  "root": "golden_creation_order.root",
- "client": null,
- "measured": null,
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
  "known_missing": [],
- "known_extra": []
+ "known_extra": [],
+ "note": "Read from the screen only: the Content Log file of that run stayed empty, so the log side is still unmeasured."
 }

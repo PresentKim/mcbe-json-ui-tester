@@ -1,8 +1,9 @@
 {
  "what": "binding_type set to a variable that nothing sets (vanilla patch_notes uses $store_factory_collection_details this way).",
  "root": "golden_unset_binding_type.root",
- "client": null,
- "measured": null,
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
  "known_missing": [],
- "known_extra": []
+ "known_extra": [],
+ "note": "Read from the screen only: the Content Log file of that run stayed empty, so the log side is still unmeasured."
 }

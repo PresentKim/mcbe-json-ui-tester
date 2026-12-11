@@ -1,9 +1,10 @@
 {
  "what": "A horizontal stack 120 px wide: a 20 px red bar, then two fill bars, green and blue. The grey ruler under it is 120 px. LAY-65 (measured): each fill gets half of what is left, so blue stops at the end of the ruler. NB-331 (code): each fill gets all of what is left (100 px), so blue runs 100 px past the ruler.",
  "root": "golden_stack_fill_two.root",
- "client": null,
- "measured": null,
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
  "known_missing": [],
  "known_extra": [],
- "tester_draws": "green 50 px, blue 50 px (LAY-65)"
+ "result": "LAY-65: each fill got half (50 px); NB-331 read wrong",
+ "note": "Read from the screen only: the Content Log file of that run stayed empty, so the log side is still unmeasured."
 }

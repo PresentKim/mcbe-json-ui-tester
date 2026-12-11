@@ -1,4 +1,5 @@
 // Size cases from the Cinnabar evaluator run results (section 2, CN-run 2026-10-21), jsonc rules from FILE-30.
+// "0%cm" follows the 1.26.70.3 client (golden zero-cm), which dropped the term; the Cinnabar run gave 12.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSize, resolveTerms } from '../src/engine/size.js';
@@ -12,7 +13,7 @@ const px = (x) => {
 };
 
 const cases = [
-  ['100c%', 200], ['50c%', 100], ['10', 0], ['10px', 10], ['50%cm', 12], ['200%cm', 12], ['0%cm', 12],
+  ['100c%', 200], ['50c%', 100], ['10', 0], ['10px', 10], ['50%cm', 12], ['200%cm', 12], ['0%cm', 0],
   ['100% - 10px 5px', 185], ['Fill', 0], ['fill', 'fill'], ['DEFAULT', 0], ['default', 'default'],
   ['100%sm - 4px', 46], ['56.25%x', 45], ['100 % - 2 px', 198], ['%', 0], [24, 24], ['100%c + 5px', 35],
 ];

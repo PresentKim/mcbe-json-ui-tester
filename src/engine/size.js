@@ -45,8 +45,9 @@ export function parseSize(x) {
     for (const [seq, u] of PERCENT_SUFFIX) {
       if (seq.every((c, k) => toks[i + 1 + k]?.sep === c)) { unit = u; i += seq.length; break; }
     }
-    // %cm and %sm keep no coefficient, so a 0 there is kept as the Cinnabar run measured it (LAY-37; NB-304 is unsure)
-    if (last !== 0 || unit === '%cm' || unit === '%sm') terms.push({ v: neg ? -last : last, unit });
+    // a term worth 0 is dropped before its kind is looked at, so "0%cm" is 0 though %cm keeps no coefficient
+    // (NB-304; the 1.26.70.3 client drew it 0 px wide, golden zero-cm)
+    if (last !== 0) terms.push({ v: neg ? -last : last, unit });
     dangling = false;
   }
   return { kind: 'terms', terms, dangling };
