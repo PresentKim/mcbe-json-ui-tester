@@ -77,19 +77,31 @@ export const ENGINE_FLAGS = { '#close_button_visible': true };
 export function serverFormHost(form) {
   const buttons = form.buttons || [];
   if (form.kind === 'modal') {
+    // the server's custom_form (NB-840, NB-842, NB-844); the server's own "modal" type is a different popup
     const rows = form.rows || [];
+    // the request carries #submit_text only when the form has a submit text (NB-840)
+    const bag = { '#title_text': form.title ?? '', ...(form.submit != null && { '#submit_text': form.submit }) };
     return {
-      globals: { '#title_text': form.title ?? '', '#submit_button_text': form.submit ?? 'Submit', '#custom_form_length': rows.length, ...ENGINE_FLAGS },
+      globals: {
+        ...ENGINE_FLAGS, '#title_text': form.title ?? '', '#submit_text': form.submit ?? 'Submit',
+        '#submit_button_visible': true,
+        // an array of the row types, not a count: each type picks the row's control_id (NB-844)
+        '#custom_form_length': rows.map((r) => r.type),
+      },
       collections: {
         custom_form: rows.map((r) => ({
           role: r.type,
-          '#custom_text': r.text ?? '', '#custom_toggle_state': !!r.value, '#custom_slider_value': r.value ?? 0,
-          '#custom_slider_text': r.text ?? '', '#custom_input_text': r.value ?? '', '#custom_placeholder_text': r.placeholder ?? '',
-          '#custom_dropdown_text': r.text ?? '', '#dropdown_option_text': (r.options || [])[r.value ?? 0] ?? '',
-          '#custom_step_slider_text': r.text ?? '', '#custom_toggle_label': r.text ?? '',
+          '#custom_text': r.text ?? '', '#custom_tooltip_text': r.tooltip ?? '',
+          '#custom_toggle_state': !!r.value, '#custom_toggle_enabled': r.enabled ?? true,
+          '#custom_slider_text': r.text ?? '', '#custom_slider_value': r.value ?? 0, '#custom_slider_enabled': r.enabled ?? true,
+          '#custom_slider_step_text': r.text ?? '', '#custom_slider_step_value': r.value ?? 0, '#custom_slider_steps': (r.options || []).length,
+          '#custom_input_text': r.value ?? '', '#custom_placeholder_text': r.placeholder ?? '', '#custom_input_enabled': r.enabled ?? true,
+          // the text of the selected option (NB-844); #custom_dropdown is whether the list is open
+          '#dropdown_option_text': (r.options || [])[r.value ?? 0] ?? '', '#custom_dropdown': false,
+          '#custom_dropdown_length': (r.options || []).length,
         })),
       },
-      factories: { server_form_factory: { roles: ['custom_form'], vars: {}, bag: { '#title_text': form.title ?? '' } } },
+      factories: { server_form_factory: { roles: ['custom_form'], vars: {}, bag } },
     };
   }
   return {

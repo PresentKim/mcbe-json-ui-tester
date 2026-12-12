@@ -940,7 +940,7 @@ export class Session {
       if (overrides.has(node.uid)) eff.visible = overrides.get(node.uid);
       node.eff = eff;
       node.effVisible = parentVisible && eff.visible !== false;
-      if (p.type === 'button' || p.type === 'toggle') this.stateControls(node, overrides);
+      if (p.type === 'button' || p.type === 'edit_box' || p.type === 'toggle') this.stateControls(node, overrides);
       for (const c of node.children) if (!c.ignored) apply(c, node.effVisible);
     };
     apply(this.tree, true);
@@ -956,7 +956,7 @@ export class Session {
     };
     const hover = this.hoverUids.has(node.uid), pressed = this.pressUids.has(node.uid), locked = node.eff.enabled === false;
     let keys, want;
-    if (p.type === 'button') {
+    if (p.type === 'button' || p.type === 'edit_box') {
       keys = ['default_control', 'hover_control', 'pressed_control', 'locked_control'];
       if (locked) want = typeof p.locked_control === 'string' && p.locked_control && find(p.locked_control) ? 'locked_control' : 'default_control';
       else want = pressed ? 'pressed_control' : hover ? 'hover_control' : 'default_control';

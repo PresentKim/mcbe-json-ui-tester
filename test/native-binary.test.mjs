@@ -108,3 +108,47 @@ test('a trailing space is a dangling number too, and a unit on every number is n
   const got = issues(tree).filter(([, m]) => m.startsWith('Dangling'));
   assert.equal(got.length, 2);
 });
+
+// ---------- server custom_form (NB-840, NB-842, NB-844) and edit_box states (NB-407) ----------
+import { serverFormHost, PLATFORMS } from '../src/engine/host.js';
+
+function runForm(form) {
+  const pack = { name: 'p', files: {
+    'ui/_ui_defs.json': JSON.stringify({ ui_defs: ['ui/f.json'] }),
+    'ui/f.json': JSON.stringify({ namespace: 'f',
+      lab: { type: 'label', text: '#custom_text', bindings: [{ binding_name: '#custom_text', binding_type: 'collection', binding_collection_name: 'custom_form' }] },
+      inp: { type: 'edit_box', size: [100, 20], default_control: 'd', hover_control: 'h', locked_control: 'l',
+        controls: [{ d: { type: 'image', texture: 'x' } }, { h: { type: 'image', texture: 'y' } }, { l: { type: 'image', texture: 'z' } }] },
+      rows: { type: 'stack_panel', size: [100, '100%c'], collection_name: 'custom_form',
+        factory: { name: 'buttons', control_ids: { label: '@f.lab', input: '@f.inp' } },
+        bindings: [{ binding_name: '#custom_form_length', binding_name_override: '#collection_length' }] },
+      r: { type: 'panel', size: [200, 200], factory: { name: 'server_form_factory', control_ids: { custom_form: '@f.form2' } } },
+      form2: { type: 'panel', size: [200, 200], controls: [{ 'rows@f.rows': {} }, { submit: { type: 'label', text: '#submit_text' } }] } }),
+  } };
+  const cat = buildCatalog([pack], { measured: true });
+  const { tree } = buildTree(cat, 'f.r', { platform: PLATFORMS.desktop });
+  new Session(cat, tree, { measured: true }).run(serverFormHost(form));
+  const all = [];
+  walk(tree, (n) => all.push(n));
+  return all;
+}
+
+test('a custom form row is built from its type, as #custom_form_length lists the row types [NB-844]', () => {
+  const all = runForm({ kind: 'modal', title: 't', submit: 'Done', rows: [{ type: 'label', text: 'hi' }, { type: 'input', text: 'Name' }] });
+  assert.ok(all.some((n) => n.props.type === 'edit_box'), 'the input row is an edit box, not a label');
+  assert.ok(all.some((n) => n.props.type === 'label' && n.eff?.text === 'hi'));
+});
+
+test('the submit text reaches the form through #submit_text [NB-840, NB-841]', () => {
+  const all = runForm({ kind: 'modal', title: 't', submit: 'Done', rows: [] });
+  const submit = all.find((n) => n.name === 'submit');
+  assert.equal(submit.eff.text, 'Done');
+});
+
+test('an edit box shows only the child of its current state, like a button [NB-407]', () => {
+  const all = runForm({ kind: 'modal', title: 't', rows: [{ type: 'input', text: 'Name' }] });
+  const vis = (name) => all.find((n) => n.name === name).effVisible;
+  assert.equal(vis('d'), true);
+  assert.equal(vis('h'), false);
+  assert.equal(vis('l'), false);
+});
