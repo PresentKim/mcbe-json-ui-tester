@@ -55,6 +55,26 @@ test('a whole real as #collection_length makes one cell (NB-907)', () => {
   assert.deepEqual([cells('3'), cells('3.0')], [3, 1]);
 });
 
+const counter = (expression, extra = {}, first = []) => ({ type: 'panel', property_bag: { '#n': 0, ...extra }, bindings: [...first, { binding_type: 'view', source_property_name: expression, target_property_name: '#n' }] });
+const counterState = (node, index) => node.bindState.get(`counter${index}`);
+
+test('a counter that names itself once stops at 20, twice goes on to its end (NB-645)', () => {
+  const [one, two] = tree([{ one: counter('(#n + 1)') }, { two: counter('(#n + (#n < 100))') }]).children;
+  assert.deepEqual([one.bag.get('#n').v, counterState(one, 0).loops], [20, 1]);
+  assert.deepEqual([two.bag.get('#n').v, counterState(two, 0).loops], [100, 33]);
+});
+
+test('a counter reset by another view counts the length of a text (BND-30)', () => {
+  const reset = { binding_type: 'view', source_property_name: "(0 * (#s = 'a'))", target_property_name: '#n' };
+  const length = (s) => tree([{ c: counter("(#n + (not ((('%.' + #n + 's') * #s) = #s)))", { '#s': s }, [reset]) }]).children[0].bag.get('#n').v;
+  assert.deepEqual([3, 19, 40, 100].map((n) => length('q'.repeat(n))), [3, 19, 40, 100]);
+});
+
+test('a counter that never settles is reported', () => {
+  const node = tree([{ c: counter('(#n + 1 + (#n < 0))') }]).children[0];
+  assert.ok(node.bindDiags.some((d) => d.msg.includes('never settles')));
+});
+
 test('a view that reads the target of an expression binding gets the global value (BND-26)', () => {
   const from = { type: 'panel', bindings: [{ binding_name: '(not #hotbar_visible)', binding_name_override: '#b' }] };
   const to = { type: 'label', text: '#t', bindings: [{ binding_type: 'view', source_control_name: 'from', source_property_name: "('R' + #b)", target_property_name: '#t' }] };

@@ -244,5 +244,6 @@ export const KO = {
   "{id}: {op} cannot find the control '{target}' [NB-883]": "{id}: {op}의 대상 컨트롤 '{target}'을 찾을 수 없다 [NB-883]",
   'The client drops this whole file because one of its modifications has a pack error [NB-888]': 'modifications에 팩 오류가 있어 클라이언트는 이 파일 전체를 버린다 [NB-888]',
   "{id}: redeclared with another @base, but the key '{key}' sorts before '{existing}', so this declaration is ignored [MOD-19, NB-889]": "{id}: 다른 @base로 다시 선언했지만 키 '{key}'가 '{existing}'보다 사전순으로 앞이라 이 선언은 무시된다 [MOD-19, NB-889]",
+  'The value of {prop} never settles, and an expression that names it more than once is computed up to 2^19 times for one change. Make the value stop changing [BND-30]': '{prop} 값이 멈추지 않고 계속 바뀐다. 자기 이름을 두 번 이상 쓴 식은 변경 한 번에 최대 2^19번까지 계산된다. 값이 어느 지점에서 멈추게 한다 [BND-30]',
   '{id}: where is not an object, so the client does not compare it and picks the first element of the original array [MOD-18]': '{id}: where가 객체가 아니라 클라이언트는 비교하지 않고 원래 배열의 첫 요소를 고른다 [MOD-18]',
 };

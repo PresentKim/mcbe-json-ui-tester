@@ -62,9 +62,10 @@ const results = ids.map((id) => {
   const packs = [vanilla, ...(fs.existsSync(lowerDir) ? [{ name: 'lower', files: readUi(lowerDir) }] : []), { name: id, files: readUi(packDir) }, hostPack(namespace)];
   try {
     const states = [hudById[id] ?? {}].flat();
-    const shown = states.map((hud) => ({ ...hudHost(hud), assumeHidden: false, seconds: hud.seconds }));
+    const shown = states.map((hud) => ({ ...hudHost(hud), assumeHidden: false, seconds: hud.seconds, event: hud.event }));
     const { seconds = 26.8, ...host } = shown.at(-1);
-    const run = analyzeScreen({ packs, root: 'kit_host.screen', host, earlierHosts: [...shown.slice(0, -1), host, host], seconds: Number(opt('seconds') ?? seconds), measure, lang, screen: client.screen, textureSize });
+    const { gridCellDelay } = states.at(-1);
+    const run = analyzeScreen({ packs, root: 'kit_host.screen', host, earlierHosts: [...shown.slice(0, -1), host, host], seconds: Number(opt('seconds') ?? seconds), gridCellDelay, measure, lang, screen: client.screen, textureSize });
     return { id, ...compareTrees(client, run.tree.children[0]) };
   } catch (error) {
     return { id, error: String(error.stack).split('\n').slice(0, 3).join(' ') };
