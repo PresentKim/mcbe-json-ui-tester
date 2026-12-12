@@ -1,0 +1,9 @@
+{
+ "what": "A definition whose @base does not exist but which sets its own type (vanilla invite.frame_label@invite.label, day_one_experience.advanced_worlds_screen@day_one_experience).",
+ "root": "golden_missing_base.root",
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
+ "known_missing": [],
+ "known_extra": [],
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
+}

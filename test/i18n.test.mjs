@@ -38,7 +38,7 @@ test('Korean translations keep the placeholders', () => {
 test('English is the default and Korean is chosen by locale', () => {
   assert.equal(t('No namespace'), 'No namespace');
   setLocale('ko');
-  assert.equal(t('Inheritance cycle: {chain}', { chain: 'a > b' }), '상속 순환: a > b');
+  assert.equal(t('Expression binding failed: {expr}', { expr: '(a)' }), '식 바인딩 실패: (a)');
   setLocale('xx');
   assert.equal(t('No namespace'), 'No namespace');
   setLocale('en');

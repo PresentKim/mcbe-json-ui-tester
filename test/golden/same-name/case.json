@@ -1,0 +1,10 @@
+{
+ "what": "Two files in the same namespace both define pick, and the first file comes first in _ui_defs. NB-205 (code): the definition met first is kept, so the label reads 'first file wins'.",
+ "root": "golden_same_name.root",
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
+ "known_missing": [],
+ "known_extra": [],
+ "result": "Not settled: the 17:40 run drew 'second file wins' and the 18:09 run 'first file wins', with the same pack files and world. More runs are under way; until they agree, neither MOD-02 nor NB-205 is confirmed.",
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
+}

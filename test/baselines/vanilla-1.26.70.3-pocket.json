@@ -1,0 +1,146 @@
+{
+ "platform": "pocket",
+ "roots": 169,
+ "findings": {
+  "anvil.anvil_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "authentication.auth_screen": {
+   "error Type not specified (…) for control: demo": 1,
+   "error Type not specified (…) for control: welcome": 1,
+   "warn UI control reference '…': no file has the namespace '…', so the client logs nothing and makes this control from its own properties [NB-N]": 2
+  },
+  "blast_furnace.blast_furnace_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 1,
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "brewing_stand.brewing_stand_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "chat.chat_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 2
+  },
+  "command_block.command_block_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 7,
+   "warn Label covered by background [LAY-N]": 3,
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 2
+  },
+  "csb_purchase_amazondevicewarning.csb_purchase_amazondevicewarning_screen": {
+   "warn Label covered by bg_image [LAY-N]": 2
+  },
+  "csb_purchase_error.csb_purchase_error_screen": {
+   "warn Label covered by bg_image [LAY-N]": 1
+  },
+  "csb_purchase_warning.csb_purchase_warning_screen": {
+   "warn Label covered by bg_image [LAY-N]": 2
+  },
+  "csb_upsell.csb_upsell_screen": {
+   "warn Label covered by border [LAY-N]": 11
+  },
+  "csb_welcome.csb_welcome_screen": {
+   "warn Label covered by bg_image [LAY-N]": 1
+  },
+  "csb.csb_pdp_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 4
+  },
+  "csb.csb_upgrade_notice_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 4
+  },
+  "day_one_experience.advanced_worlds_screen": {
+   "warn day_one_experience.advanced_worlds_screen is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1
+  },
+  "day_one_experience.default_wizard_screen": {
+   "warn day_one_experience.advanced_worlds_screen is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1
+  },
+  "day_one_experience.wizard_screen": {
+   "warn day_one_experience.advanced_worlds_screen is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1,
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "enchanting.enchanting_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "furnace.furnace_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 1,
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "grindstone.grindstone_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "how_to_play_common.dynamic_dialog_screen": {
+   "error Type not specified (…) for control: $dialog_content": 1,
+   "error UI control reference not found: '…'": 1
+  },
+  "invite.invite_screen": {
+   "warn invite.frame_label is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 8
+  },
+  "local_world_picker.local_world_picker_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 2
+  },
+  "loom.loom_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "patch_notes.patch_notes_screen": {
+   "error Data bindings must have at least one property to bind!": 3,
+   "error JSON UI parse failure: Must define a binding name!": 3,
+   "warn Unknown binding_type '…', read as global [BND-N]": 3
+  },
+  "patch_notes.sunsetting_screen": {
+   "error Data bindings must have at least one property to bind!": 3,
+   "error JSON UI parse failure: Must define a binding name!": 3,
+   "warn Unknown binding_type '…', read as global [BND-N]": 3
+  },
+  "permissions.permissions_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 4
+  },
+  "play.play_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 2
+  },
+  "progress.realms_stories_loading_progress_screen": {
+   "warn progress.realms_loading_background is based on '…', which does not exist. The client logs nothing and uses only this definition's own properties [NB-N]": 1
+  },
+  "realms_allowlist.realms_allowlist_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 3,
+   "warn Label covered by background [LAY-N]": 2
+  },
+  "realms_settings.settings_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 12,
+   "warn Label covered by background [LAY-N]": 3,
+   "warn Label covered by border [LAY-N]": 1,
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 3
+  },
+  "realmsPlus_purchase_warning.realmsPlus_purchase_warning_screen": {
+   "warn Label covered by bg_image [LAY-N]": 2
+  },
+  "settings_common.dynamic_dialog_screen": {
+   "error Type not specified (…) for control: $dialog_content": 1,
+   "error UI control reference not found: '…'": 1
+  },
+  "sign.sign_screen": {
+   "error Type not specified (…) for control: text_edit": 1,
+   "error UI control reference not found: '…'": 1
+  },
+  "smithing_table.smithing_table_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "smoker.smoker_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 1,
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "start.start_screen": {
+   "warn Variable expression failed: (not $store_disabled and not (…)))": 1
+  },
+  "stonecutter.stonecutter_screen": {
+   "warn This scroll view covers N outside buttons (…). On phones it took the touches in its area even when empty, so the buttons could not be pressed [LAY-N]": 1
+  },
+  "structure_editor.structure_editor_screen": {
+   "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 8
+  },
+  "third_party_store.third_party_store_screen": {
+   "error Type not specified (…) for control: root_screen_panel": 1,
+   "warn UI control reference '…': no file has the namespace '…', so the client logs nothing and makes this control from its own properties [NB-N]": 1
+  },
+  "world_conversion_complete.world_conversion_complete_screen": {
+   "warn Label covered by bg_image [LAY-N]": 1
+  }
+ }
+}

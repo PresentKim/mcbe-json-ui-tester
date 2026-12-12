@@ -34,17 +34,21 @@ export function parseSize(x) {
   let last = 0, neg = false, dangling = false;
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
-    if (t.num !== undefined && t.num.trim() === '') continue;
+    // whitespace is read as a number token too, so a trailing space leaves a dangling number: "10px " warns (LAY-82, NB-303)
+    if (t.num !== undefined && t.num.trim() === '') { dangling = true; continue; }
     if (t.num !== undefined) { last = readFloat(t.num); dangling = true; continue; }
     if (t.sep === '-') { neg = true; continue; }
     if (t.sep === '+') { neg = false; continue; }
-    if (t.sep === 'px') { terms.push({ v: neg ? -last : last, unit: 'px' }); dangling = false; continue; }
+    // a term whose signed value is 0 is dropped, so "0%c" depends on nothing (NB-304)
+    if (t.sep === 'px') { if (last !== 0) terms.push({ v: neg ? -last : last, unit: 'px' }); dangling = false; continue; }
     if (t.sep !== '%') continue;
     let unit = '%';
     for (const [seq, u] of PERCENT_SUFFIX) {
       if (seq.every((c, k) => toks[i + 1 + k]?.sep === c)) { unit = u; i += seq.length; break; }
     }
-    terms.push({ v: neg ? -last : last, unit });
+    // a term worth 0 is dropped before its kind is looked at, so "0%cm" is 0 though %cm keeps no coefficient
+    // (NB-304; the 1.26.70.3 client drew it 0 px wide, golden zero-cm)
+    if (last !== 0) terms.push({ v: neg ? -last : last, unit });
     dangling = false;
   }
   return { kind: 'terms', terms, dangling };

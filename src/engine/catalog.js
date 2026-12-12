@@ -31,24 +31,29 @@ export function buildCatalog(packs, opts = {}) {
   const globals = {};
   const pathNamespace = new Map();
 
+  // File paths match without case, as on the Windows file system: vanilla 1.26.70.3 lists ui/persona_sdl.json for
+  // the file persona_SDL.json, and the client loads it (the store screens use persona_sdl definitions).
+  const lowerFiles = new Map(packs.map((p) => [p, new Map(Object.keys(p.files).map((f) => [f.toLowerCase(), f]))]));
+  const fileText = (p, f) => p.files[f] ?? p.files[lowerFiles.get(p).get(f.toLowerCase())];
   // _ui_defs from every pack, sorted and de-duplicated (CN-03)
   const paths = new Set();
+  const listed = new Set();
   for (const p of packs) {
-    const t = p.files['ui/_ui_defs.json'];
+    const t = fileText(p, 'ui/_ui_defs.json');
     if (!t) continue;
     const r = parseJsonc(t);
     if (r.error) diag('error', `_ui_defs.json: ${r.error}`, `${p.name}:ui/_ui_defs.json`);
-    for (const f of r.value.ui_defs || []) paths.add(f);
+    for (const f of r.value.ui_defs || []) if (typeof f === 'string' && !listed.has(f.toLowerCase())) { listed.add(f.toLowerCase()); paths.add(f); }
   }
   for (const p of packs) {
-    const t = p.files['ui/_global_variables.json'];
+    const t = fileText(p, 'ui/_global_variables.json');
     if (!t) continue;
     const r = parseJsonc(t);
     if (r.error) diag('error', `JSON UI parse failure: ${r.error}`, `${p.name}:ui/_global_variables.json`);
     deepMerge(globals, r.value);
   }
   for (const p of packs) for (const f of Object.keys(p.files)) {
-    if (/^ui\/.+/.test(f) && !paths.has(f) && !f.endsWith('_ui_defs.json') && !f.endsWith('_global_variables.json') && /\.(json|r4ui|uidx)$/i.test(f)) {
+    if (/^ui\/.+/.test(f) && !listed.has(f.toLowerCase()) && !f.endsWith('_ui_defs.json') && !f.endsWith('_global_variables.json') && /\.(json|r4ui|uidx)$/i.test(f)) {
       diag(p.vanilla ? 'info' : 'warn', t('{f}: not listed in _ui_defs.json, so it is not loaded [FILE-01]', { f }), p.name);
     }
   }
@@ -58,7 +63,7 @@ export function buildCatalog(packs, opts = {}) {
     let firstFailed = false;
     let seenOnce = false;
     for (const pack of packs) {
-      const text = pack.files[path];
+      const text = fileText(pack, path);
       if (text === undefined) continue;
       const where = `${pack.name}:${path}`;
       const r = parseJsonc(text);
@@ -72,8 +77,9 @@ export function buildCatalog(packs, opts = {}) {
       const doc = r.value;
       let ns = doc.namespace || pathNamespace.get(path);
       if (!ns) {
-        diag('error', t('No namespace'), where);
-        continue;
+        // a file without a namespace puts its definitions in _root, with no log line (NB-202)
+        ns = '_root';
+        diag('warn', t('No namespace: the client puts these definitions in the namespace _root and logs nothing [NB-202]'), where);
       }
       if (!pathNamespace.has(path)) pathNamespace.set(path, ns);
       const samePathRedef = seenOnce;
@@ -207,7 +213,18 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
     const original = originals.get(arrayName);
     const isControls = arrayName === 'controls';
     const values = m.value == null ? null : Array.isArray(m.value) ? clone(m.value) : [clone(m.value)];
-    const idx = () => selectIndex(arr, original, { control_name: m.control_name, where: m.where }, isControls);
+    const byName = m.control_name !== undefined && isControls;
+    if (m.control_name === undefined && m.where === undefined && op !== 'insert_back' && op !== 'insert_front') {
+      // MOD-18, NB-888: the client reports a pack error (missingCondition) and drops the file. The tester drops only
+      // this operation
+      diag('error', t('{id}: {op} has neither control_name nor where. The client reports a pack error (missingCondition) and does not apply this file [MOD-18]', { id: def.id, op }), where);
+      continue;
+    }
+    // a string, number or boolean where is not compared: the client takes the first element of the original
+    // array, wherever it is now (MOD-18, NB-885)
+    const scalarWhere = !byName && m.where != null && typeof m.where !== 'object';
+    if (scalarWhere) diag('warn', t('{id}: where is not an object, so the client does not compare it and picks the first element of the original array [MOD-18]', { id: def.id }), where);
+    const idx = () => (scalarWhere ? arr.indexOf([...original][0]) : selectIndex(arr, original, { control_name: m.control_name, where: m.where }, isControls));
     const targetSel = typeof m.target_control === 'string' ? { control_name: m.target_control } : isObj(m.target) ? { where: m.target } : null; // MOD-24
     const tIdx = () => (targetSel ? selectIndex(arr, original, targetSel, isControls) : -1);
     const miss = () => diag('warn', t('{id}: {op} target ({target}) not found', { id: def.id, op, target: m.control_name ?? JSON.stringify(m.where) }), where);
@@ -215,7 +232,8 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
       case 'insert_back': if (values) arr.push(...values); break;
       case 'insert_front': if (values) arr.unshift(...values); break;
       case 'insert_after': case 'insert_before': {
-        const i = idx(); if (i < 0) { miss(); break; }
+        // insert_after on a first element that an earlier operation removed lands at the front (MOD-18, measured)
+        const i = idx(); if (i < 0 && !(scalarWhere && op === 'insert_after')) { miss(); break; }
         if (values) arr.splice(op === 'insert_after' ? i + 1 : i, 0, ...values); break;
       }
       case 'remove': {

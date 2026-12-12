@@ -1,0 +1,10 @@
+{
+ "what": "A horizontal stack 120 px wide: a 20 px red bar, then a green bar sized 100%. NB-331 (code): 100% on the stacking axis is the whole parent (120 px), so green runs 20 px past the 120 px grey ruler. If green stops at the end of the ruler, 100% means what is left.",
+ "root": "golden_stack_percent.root",
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
+ "known_missing": [],
+ "known_extra": [],
+ "result": "NB-331: 100% was the whole parent, 20 px past the ruler",
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
+}

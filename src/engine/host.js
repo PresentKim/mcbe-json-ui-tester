@@ -23,11 +23,50 @@ const WINDOWS_CLIENT = {
   $device_must_be_removed_for_xbl_signin: false, $built_with_ore_ui_docs_and_tests: false,
   $supports_add_friend: true, $is_xboxlive_enabled: true, $test_infrastructure_disabled: true, $new_video_settings: true,
   $is_improve_input_response_platform_supported: true, $is_dynamic_textures_platform_supported: true,
+  // the rest of the 88 globals the Windows client fills (bedrock-research FILE-29, Windows 1.26.65.1 code). Edition
+  // strings and service answers are taken for a plain signed-in Windows client in a world; values not read off the
+  // client are marked by the comment after them
+  $education_edition: false, $store_disabled: false, $osx_edition: false, $is_chromebook: false,
+  $disable_gamertag_controls: false, $xbox_one: false, $is_ps5: false, $image_picking_not_supported: false,
+  $is_secondary_client: false, $ignore_3rd_party_servers: false, $ignore_add_servers: false, // service, assumed
+  $is_on_3p_server: false, // assumed: a world, not a featured server
+  $is_creative_enabled: true, $is_multiplayer_enabled: true, $is_packs_enabled: true, $is_server_enabled: true,
+  $is_store_enabled: true, $is_seeds_enabled: true, // flag set, assumed all on
+  // safe zone strips: vanilla uses them as a control size, so a desktop window with no safe zone gives zero-thick strips
+  $top_vertical_safezone_size: ['100%', 0], $bottom_vertical_safezone_size: ['100%', 0], $left_horizontal_safezone_size: [0, '100%'], $right_horizontal_safezone_size: [0, '100%'],
+  $is_editor_mode_enabled: false, $is_editor_playtest_roundtrip: false, $edu_save_to_cloud_on: false,
+  $edu_save_to_cloud_general_toggle_on: false, $screen_transitions_enabled: true, $trial: false,
+  $can_quit: true, $can_splitscreen: false, $requires_xbl_signin_to_play: false, $supports_clipboard_set: true,
+  $supports_share: false, $supports_xbl_achievements: true, $file_picking_supported: true,
+  $use_normalized_font_size: false, $is_low_memory_device: false, $is_realms_enabled: true,
+  $multiplayer_requires_live_gold: false, $vibration_supported: false, $world_archive_support: true, // service, assumed
 };
 
 export const PLATFORMS = {
   desktop: { ...WINDOWS_CLIENT, $desktop_screen: true, $pocket_screen: false, $game_pad: false, $mouse: true, $touch: false },
-  pocket: { $desktop_screen: false, $pocket_screen: true, $touch: true, $is_pregame: false, $win10_edition: false, $pocket_edition: true, $console_edition: false, $is_console: false, $is_desktop: false, $game_pad: false, $mouse: false },
+  pocket: { ...WINDOWS_CLIENT, $win10_edition: false, $is_desktop: false, $microsoft_os: false, $ms_platform: false, $is_android: true, $google_os: true, $desktop_screen: false, $pocket_screen: true, $touch: true, $is_pregame: false, $win10_edition: false, $pocket_edition: true, $console_edition: false, $is_console: false, $is_desktop: false, $game_pad: false, $mouse: false },
+};
+
+// Variables a screen's controller puts in that screen's own variable map (bedrock-research "screen-only variables").
+// The values are a typical case picked by hand, not read off the client; they only keep vanilla screens from
+// reading an unset $name. A screen not listed here gets none.
+export const SCREEN_VARS = {
+  'add_external_server.add_external_server_screen': { $edit_mode: false },
+  'invite.invite_screen': { $is_inviting_to_realm: false, $hide_err_message: true },
+  'local_world_picker.local_world_picker_screen': { $local_world_upload: false, $auto_fetch_legacy_worlds: false },
+  'play.play_screen': { $local_world_upload: false, $auto_fetch_legacy_worlds: false },
+  'non_xbl_user_management.user_confirm_dialog_screen': { $two_buttons_visible: true, $single_button_visible: false, $no_buttons_visible: false },
+  'npc_interact.npc_screen': { $is_worldbuilder: false },
+  'patch_notes.patch_notes_screen': { $show_button: true },
+  'patch_notes.sunsetting_screen': { $show_button: true },
+  'pause.pause_screen': { $ignore_edu_pause: true, $is_big_screen: true, $pause_menu_icon_settings_layout: false, $platform_icons_visible: false, $has_edu_external_link: false, $store_button_text: 'menu.store', $unlock_full_game_button_text: 'menu.unlockFullGame', $achievements_button_focus: false, $feedback_button_focus: false, $profile_button_focus: false },
+  'realms_create.realms_create_screen': { $hide_duration: false, $hide_tier: false },
+  'realms_settings.settings_screen': { $realm_no_world_edit: false },
+  'settings_common.dynamic_dialog_screen': { $realm_no_world_edit: false },
+  'start.start_screen': { $featured_world_ignored: true, $unlock_full_game_button_ignored: true, $edu_feedback_ignored: true },
+  'store_search.store_search_screen': { $content_cards_enabled: false },
+  'trade2.trade_screen': { $second_item_slot_ignored: false },
+  'virtual_container.virtual_container_screen': { $container_rows_1: false, $container_rows_2: false, $container_rows_3: true, $container_rows_4: false, $container_rows_5: false, $container_rows_6: false },
 };
 
 // Flags the real screen controller answers true on these screens; without them the

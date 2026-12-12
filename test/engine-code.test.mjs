@@ -77,8 +77,8 @@ test('ignored takes bools and integers and warns on other values', () => {
   assert.equal(byName.a.ignored, true);
   assert.equal(byName.b.ignored, undefined);
   assert.equal(byName.c.ignored, undefined);
-  const invalid = diags.filter((d) => d.msg === 'An invalid value was provided for "ignored" field.').map((d) => d.where.split('/').pop());
-  assert.deepEqual(invalid, ['b']);
+  const invalid = diags.filter((d) => /NB-260/.test(d.msg)).map((d) => [d.where.split('/').pop(), d.level]);
+  assert.deepEqual(invalid, [['b', 'warn']]);
 });
 
 test('a binding_name expression without #names writes only when it folds to a #name', () => {
@@ -88,11 +88,28 @@ test('a binding_name expression without #names writes only when it folds to a #n
   ] } }, { '#title': 'T' });
   assert.equal(byName.folded.bag.get('#title').v, 'T');
   assert.equal(byName.literal.bag.get('#v'), undefined);
-  assert.ok(diags.some((d) => d.msg === 'Must define a binding name!') || byName.literal.bindDiags.some((d) => d.msg === 'Must define a binding name!'));
+  assert.ok(diags.some((d) => d.msg === 'JSON UI parse failure: Must define a binding name!') || byName.literal.bindDiags.some((d) => d.msg === 'JSON UI parse failure: Must define a binding name!'));
 });
 
 test('an expression binding without override writes each #name it reads', () => {
   const { byName } = build({ r: { type: 'label', bindings: [{ binding_name: '(not #hidden)' }] } }, { '#hidden': true });
   assert.equal(byName.r.bag.get('#hidden').v, true);
   assert.equal(byName.r.bag.get('(not #hidden)'), undefined);
+});
+
+test('requires on a missing variable keeps the written text and applies (FILE-51, NB-728)', () => {
+  const { diags, byName } = build({ r: { type: 'label', variables: [
+    { requires: '($missing_var)', $a: 'applied' },
+    { requires: '(not $missing_var)', $b: 'applied' },
+    { requires: '($missing_var = true)', $c: 'skipped' },
+    { requires: 'false', $d: 'string applies' },
+    { requires: false, $e: 'skipped' },
+  ] } });
+  const s = byName.r.scope;
+  assert.equal(s.lookup('$a'), 'applied');
+  assert.equal(s.lookup('$b'), 'applied');
+  assert.equal(s.lookup('$c'), undefined);
+  assert.equal(s.lookup('$d'), 'string applies');
+  assert.equal(s.lookup('$e'), undefined);
+  assert.equal(diags.filter((d) => /FILE-51/.test(d.msg)).length, 1);
 });

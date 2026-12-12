@@ -1,0 +1,10 @@
+{
+ "what": "A green image sized \"0%cm\" wide around a 60 px wide empty child. LAY-37 (Cinnabar run): %cm ignores its number, so green is 60 px, half of the 120 px grey ruler. NB-304 (code, unsure): a term worth 0 is dropped, so green is 0 px and does not show.",
+ "root": "golden_zero_cm.root",
+ "client": "1.26.70.3 Windows",
+ "measured": "2026-12-11",
+ "known_missing": [],
+ "known_extra": [],
+ "result": "NB-304: the term was dropped, 0 px; LAY-37 (Cinnabar) read wrong",
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
+}

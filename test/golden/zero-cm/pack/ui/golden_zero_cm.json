@@ -1,0 +1,61 @@
+{
+ "namespace": "golden_zero_cm",
+ "root": {
+  "type": "panel",
+  "size": [
+   200,
+   14
+  ],
+  "controls": [
+   {
+    "green": {
+     "type": "image",
+     "texture": "textures/ui/White",
+     "color": [
+      0.2,
+      1,
+      0.2
+     ],
+     "size": [
+      "0%cm",
+      8
+     ],
+     "anchor_from": "top_left",
+     "anchor_to": "top_left",
+     "controls": [
+      {
+       "kid": {
+        "type": "panel",
+        "size": [
+         60,
+         8
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "ruler": {
+     "type": "image",
+     "texture": "textures/ui/White",
+     "color": [
+      0.6,
+      0.6,
+      0.6
+     ],
+     "size": [
+      120,
+      2
+     ],
+     "anchor_from": "top_left",
+     "anchor_to": "top_left",
+     "offset": [
+      0,
+      10
+     ]
+    }
+   }
+  ]
+ }
+}

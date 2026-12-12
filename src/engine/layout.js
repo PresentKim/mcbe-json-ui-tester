@@ -7,6 +7,7 @@ import { layoutText } from './font.js';
 import { isAnimRef } from './anim.js';
 import { bool, int } from './expr.js';
 import { t } from '../i18n.js';
+import { jsonBool, jsonInt } from './controls.js';
 
 const FONT_SCALE = { small: 0.5, normal: 1, large: 2, extra_large: 4 };
 
@@ -141,14 +142,15 @@ export function layoutTree(root, screen, opts = {}) {
     const sum = [0, 0], max = [0, 0], extent = [0, 0];
     if (kids.length === 0) { node.kidsLayout = []; return { sum, max, extent, dims: [0, 0], cell: [0, 0] }; }
     const visibleKids = kids.filter((c) => c.eff?.visible !== false);
-    // sibling max for %sm; siblings that use %sm themselves are excluded (CN-47)
+    // sibling max for %sm, per axis; a sibling whose size on that axis starts with %sm is left out of it (CN-47, NB-310)
     const sibMax = [0, 0];
     if (kids.some((c) => sizePair(sizeProp(c)).some((s) => usesSiblings(parseSize(s))))) {
       for (const c of kids) {
         const pr = sizePair(sizeProp(c)).map(parseSize);
-        if (pr.some(usesSiblings)) continue;
-        const [cw, ch] = measureNode(c, w, h, [0, 0]);
-        sibMax[0] = Math.max(sibMax[0], cw); sibMax[1] = Math.max(sibMax[1], ch);
+        const out = pr.map((s) => s.kind === 'terms' && s.terms[0]?.unit === '%sm');
+        if (out[0] && out[1]) continue;
+        const m = measureNode(c, w, h, [0, 0]);
+        for (const ax of [0, 1]) if (!out[ax]) sibMax[ax] = Math.max(sibMax[ax], m[ax]);
       }
     }
     const inherited = inheritedSizes(kids, (c) => measureNode(c, w, h, sibMax));
@@ -182,7 +184,7 @@ export function layoutTree(root, screen, opts = {}) {
         const hidden = c.eff?.visible === false;
         const pos = [0, 0];
         pos[ax] = cur;
-        if (node.props.use_child_anchors) {
+        if (jsonBool(node.props.use_child_anchors, false)) {
           const [fx, fy] = anchorFactor(c.props.anchor_from), [tx, ty] = anchorFactor(c.props.anchor_to);
           const f = [fx, fy], t = [tx, ty];
           pos[cross] = f[cross] * (cross === 0 ? w : h) - t[cross] * sz[cross];
@@ -241,7 +243,7 @@ export function layoutTree(root, screen, opts = {}) {
           ox = pa.kind === 'terms' ? resolveTerms(pa, { ...env, parent: w }) : 0;
           oy = pb.kind === 'terms' ? resolveTerms(pb, { ...env, parent: h }) : 0;
         }
-        if (c.props.use_anchored_offset) {
+        if (c.props.use_anchored_offset === true) { // only a JSON true turns it on (NB-315)
           const vx = c.eff?.['#anchored_offset_value_x'], vy = c.eff?.['#anchored_offset_value_y'];
           if (vx !== undefined || vy !== undefined) {
             [tx, ty] = [fx, fy];
@@ -265,7 +267,7 @@ export function layoutTree(root, screen, opts = {}) {
   }
 
   function position(node, x, y, layer, clip, parentAllowsClipping = true) {
-    const allowsClipping = typeof node.props.allow_clipping === 'boolean' ? node.props.allow_clipping : parentAllowsClipping;
+    const allowsClipping = jsonBool(node.props.allow_clipping, parentAllowsClipping);
     const [w, h] = node.size || [0, 0];
     if (node.props.type === 'label') {
       // the lines the label draws, broken at its final width with the same measure as its size
@@ -293,8 +295,8 @@ export function layoutTree(root, screen, opts = {}) {
       }
     }
     const rect = { x, y, w, h };
-    const lay = layer + (typeof node.props.layer === 'number' ? Math.trunc(node.props.layer) : 0); // relative to the parent (LAY-18)
-    const childClip = node.props.clips_children ? clipRect(rect, node.props.clip_offset, clip) : clip;
+    const lay = layer + jsonInt(node.props.layer, 0); // relative to the parent (LAY-18)
+    const childClip = jsonBool(node.props.clips_children, false) ? clipRect(rect, node.props.clip_offset, clip) : clip;
     place(node, rect, lay, allowsClipping ? childClip : null);
     for (const k of node.kidsLayout || []) {
       const [sx, sy] = k.c.scrollShift || [0, 0];
@@ -342,7 +344,7 @@ function inheritedSizes(kids, measureOf) {
 }
 
 const PRIORITY_RULES = { show_when_controls_are_hidden: 1 };
-const priorityOf = (c) => (typeof c.props.priority === 'number' ? Math.trunc(c.props.priority) : 0);
+const priorityOf = (c) => jsonInt(c.props.priority, 0); // a whole number only (NB-405)
 
 function stackPriority(kids, sizes, ax, len) {
   const hidden = new Set();
@@ -380,7 +382,7 @@ function hideFittingScrollbars(root) {
   const visit = (n) => {
     if (n.ignored) return;
     const p = n.props;
-    if (p.type === 'scroll_view' && !p.scrollbar_always_visible) {
+    if (p.type === 'scroll_view' && !jsonBool(p.scrollbar_always_visible, false)) {
       const content = findByName(n, p.scroll_content), port = findByName(n, p.scroll_view_port), bar = findByName(n, p.scroll_box_and_track_panel);
       if (content?.size && port?.size && bar && bar.eff) {
         const fits = content.size[1] <= port.size[1] + 0.01;
@@ -461,7 +463,7 @@ function scrollTo(view, pos) {
   return true;
 }
 
-const flagOn = (v) => v === true || v === 'true';
+const flagOn = (v) => jsonBool(v, false); // a boolean property as the client reads it (NB-405)
 
 let wheelSpeed = null;
 
@@ -525,18 +527,53 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 const isUnder = (n, anc) => { for (let p = n.parent; p; p = p.parent) if (p === anc) return true; return false; };
 
 // Layouts that drew wrong in game although nothing is wrong in this model (FFR, measured on mobile).
+// Size rules that wait on each other, which the client cannot solve (NB-312): a control sized by its children on an
+// axis whose child is sized by its parent on the same axis, and a control whose width and height are each sized by the
+// other, or by themselves. The client names every control whose rule is left unsolved, which takes in the controls
+// placed by these too; the tester names only the ones that wait on each other.
+function findUnsolvable(nodes) {
+  const specOf = (n) => sizePair(sizeProp(n)).map((s) => parseSize(s));
+  const has = (s, units) => s.kind === 'terms' && s.terms.some((t) => units.includes(t.unit));
+  const stuck = new Set();
+  for (const n of nodes) {
+    if (n.ignored) continue;
+    const sp = specOf(n);
+    if (has(sp[0], ['%x']) || has(sp[1], ['%y']) || (has(sp[0], ['%y']) && has(sp[1], ['%x']))) stuck.add(n);
+    const template = n.props.type === 'grid' && n.props.grid_item_template;
+    for (const ax of [0, 1]) {
+      const units = template ? ['%cm'] : ['%c', '%cm']; // %c is left out on a template grid (NB-304)
+      if (!has(sp[ax], units)) continue;
+      for (const c of n.children) if (!c.ignored && has(specOf(c)[ax], ['%'])) { stuck.add(n); stuck.add(c); }
+    }
+  }
+  if (!stuck.size) return [];
+  const order = nodes.filter((n) => stuck.has(n));
+  const names = [...new Set(order.map((n) => n.name))];
+  const list = names.slice(0, 5).map((x) => `'${x}'`).join(', ') + (names.length > 5 ? ', ...' : '');
+  return [{ node: order[0], level: 'error', msg: `JSON UI unsolvable layout rule set for controls: ${list}` }];
+}
+
 export function findLayoutIssues(nodes) {
   const out = [];
   for (const n of nodes) {
     for (const k of ['size', 'offset', 'min_size', 'max_size']) {
       const v = n.props[k];
-      if (v !== undefined && v !== null && !Array.isArray(v) && !isAnimRef(v) && !(typeof v === 'string' && v.startsWith('$'))) out.push({ node: n, level: 'warn', msg: t('{k} is not an array ({v}). The engine logs "expected an array" and reads both axes as default', { k, v: JSON.stringify(v) }) });
+      if (v !== undefined && v !== null && !Array.isArray(v) && !isAnimRef(v) && !(typeof v === 'string' && v.startsWith('$'))) out.push({ node: n, level: 'warn', msg: t('{k} is not an array ({v}), so the client reads both axes as default and logs nothing [NB-301]', { k, v: JSON.stringify(v) }) });
+    }
+    for (const k of ['size', 'offset', 'min_size', 'max_size']) {
+      const v = n.props[k];
+      // a number left over at the end of a size string is dropped with a log line in the Json area (NB-303)
+      if (Array.isArray(v) && v.slice(0, 2).some((e) => typeof e === 'string' && !e.startsWith('$') && parseSize(e).dangling)) out.push({ node: n, level: 'error', msg: 'Dangling number (no % or px in Size)' });
     }
     for (const k of ['anchor_from', 'anchor_to']) {
       const v = n.props[k];
-      if (v !== undefined && !ANCHORS.includes(v)) out.push({ node: n, level: 'warn', msg: t("{k} '{v}' is not one of the engine's 9 anchor names, so it is read as center", { k, v }) });
+      // an unknown name is an error, a value that is not a string a warning, and null nothing; all read as center (NB-307)
+      if (v === undefined || v === null || ANCHORS.includes(v)) continue;
+      if (typeof v !== 'string') out.push({ node: n, level: 'warn', msg: t('JSON UI parse failure - expected a string. {k} is read as center [NB-307]', { k }) });
+      else out.push({ node: n, level: 'error', msg: t("JSON UI unrecognized anchor or alignment value: '{v}'. {k} is read as center [NB-307]", { k, v }) });
     }
   }
+  out.push(...findUnsolvable(nodes));
   const shown = nodes.filter((n) => n.effVisible && n.rect && n.rect.w > 0 && n.rect.h > 0);
   const images = shown.filter((n) => n.props.type === 'image' && n.eff?.texture);
   for (const n of shown) {

@@ -44,8 +44,11 @@ test('desktop Win32 build platform reads as microsoft and not another platform',
   for (const k of ['$is_android', '$is_ios', '$apple_os', '$google_os', '$nx_os', '$is_ps4', '$thirdpartyconsole']) assert.equal(p[k], false, k);
 });
 
-test('every profile value is a boolean', () => {
-  for (const [name, p] of profiles) for (const [k, v] of Object.entries(p)) assert.equal(typeof v, 'boolean', `${name} ${k}`);
+test('every profile value is a boolean, except the safe zone sizes', () => {
+  for (const [name, p] of profiles) for (const [k, v] of Object.entries(p)) {
+    if (/_safezone_size$/.test(k)) assert.ok(Array.isArray(v) && v.length === 2, `${name} ${k}`);
+    else assert.equal(typeof v, 'boolean', `${name} ${k}`);
+  }
 });
 
 test('profile variables are declared in the root scope', () => {

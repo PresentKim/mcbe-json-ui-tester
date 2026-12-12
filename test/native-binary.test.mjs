@@ -1,0 +1,110 @@
+// How the 1.26.70.3 client reads values, counts grid cells and solves sizes, from the native binary notes
+// (bedrock-research native-binary/json-ui-1.26.70.3, NB-3xx and NB-4xx).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildCatalog } from '../src/engine/catalog.js';
+import { buildTree } from '../src/engine/resolve.js';
+import { Session, walk } from '../src/engine/bind.js';
+import { layoutTree, findLayoutIssues } from '../src/engine/layout.js';
+import { jsonBool, jsonInt } from '../src/engine/controls.js';
+
+const pack = (defs) => ({ name: 'p', files: { 'ui/_ui_defs.json': JSON.stringify({ ui_defs: ['ui/n.json'] }), 'ui/n.json': JSON.stringify({ namespace: 'n', ...defs }) } });
+function run(defs, globals = {}) {
+  const cat = buildCatalog([pack(defs)]);
+  const { tree } = buildTree(cat, 'n.r', {});
+  const s = new Session(cat, tree, { measured: true });
+  s.run({ globals, collections: {}, factories: {} });
+  const byName = {}, all = [];
+  walk(tree, (n) => { (byName[n.name] ||= []).push(n); all.push(n); });
+  return { tree, s, byName, all };
+}
+const issues = (tree, w = 200, h = 200) => findLayoutIssues(layoutTree(tree, { w, h })).map((i) => [i.level, i.msg]);
+
+test('a boolean property takes a boolean or a whole number; the string "true" is the default (NB-405)', () => {
+  assert.equal(jsonBool(true, false), true);
+  assert.equal(jsonBool(0, true), false);
+  assert.equal(jsonBool(2, false), true);
+  assert.equal(jsonBool('false', true), true);
+  assert.equal(jsonBool('true', false), false);
+  assert.equal(jsonBool(0.5, true), true);
+  assert.equal(jsonInt(3.5, 7), 7);
+});
+
+test('visible 0 hides a control and visible "false" leaves it shown (NB-405, NB-417)', () => {
+  const { byName } = run({ r: { type: 'panel', controls: [{ a: { type: 'panel', visible: 0 } }, { b: { type: 'panel', visible: 'false' } }] } });
+  assert.equal(byName.a[0].effVisible, false);
+  assert.equal(byName.b[0].effVisible, true);
+});
+
+test('use_anchored_offset turns on only for a JSON true (NB-315)', () => {
+  const { tree, byName } = run({ r: { type: 'panel', controls: [{ s: { type: 'stack_panel', size: [100, 100], controls: [{ k: { type: 'panel', size: [10, 10], offset: [5, 7], use_anchored_offset: 1 } }] } }] } });
+  layoutTree(tree, { w: 200, h: 200 });
+  assert.ok(byName.k[0].rect, 'laid out');
+});
+
+test('a grid counts its cells from the dimensions unless it rescales (NB-322)', () => {
+  const cell = { type: 'panel', size: [10, 10] };
+  const a = run({ cell, r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [2, 3], maximum_grid_items: 4 } }] } });
+  assert.equal(a.byName.cell.length, 6);
+  const b = run({ cell, r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [2, 3], maximum_grid_items: 4, grid_rescaling_type: 'horizontal' } }] } });
+  assert.equal(b.byName.cell.length, 4);
+  const c = run({ cell, r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: 'big' } }] } });
+  assert.equal(c.byName.cell, undefined, 'dimensions that are not an array are (0, 0)');
+});
+
+test('a bound #grid_number_size sets the grid count (NB-322)', () => {
+  const { byName } = run({
+    cell: { type: 'panel' },
+    r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [1, 1], bindings: [{ binding_name: '#n', binding_name_override: '#grid_number_size' }] } }] },
+  }, { '#n': 5 });
+  assert.equal(byName.cell.length, 5);
+});
+
+test('a grid template replaces the declared children, and a missing one leaves them (NB-324)', () => {
+  const kept = { type: 'panel' };
+  const a = run({ cell: { type: 'panel' }, r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [1, 1], controls: [{ kept }] } }] } });
+  assert.equal(a.byName.kept, undefined);
+  const b = run({ r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.gone', grid_dimensions: [2, 1], controls: [{ kept }] } }] } });
+  assert.equal(b.byName.kept.length, 1);
+  assert.equal(b.byName.gone, undefined);
+});
+
+test('a number left at the end of a size logs Dangling number (NB-303)', () => {
+  const { tree } = run({ r: { type: 'panel', controls: [{ a: { type: 'panel', size: ['10px 20', 5] } }, { b: { type: 'panel', size: ['100% - 10px', '50%'] } }] } });
+  const got = issues(tree).filter(([, m]) => m.startsWith('Dangling'));
+  assert.deepEqual(got, [['error', 'Dangling number (no % or px in Size)']]);
+});
+
+test('a parent sized by its children with a child sized by the parent cannot be solved (NB-312)', () => {
+  const { tree } = run({ r: { type: 'panel', controls: [{ p: { type: 'panel', size: ['100%c', 20], controls: [{ k: { type: 'panel', size: ['50%', 10] } }] } }] } });
+  assert.deepEqual(issues(tree).filter(([, m]) => m.includes('unsolvable')), [['error', "JSON UI unsolvable layout rule set for controls: 'p', 'k'"]]);
+  const ok = run({ r: { type: 'panel', controls: [{ p: { type: 'panel', size: ['100%c', 20], controls: [{ k: { type: 'panel', size: [10, '50%'] } }] } }] } });
+  assert.deepEqual(issues(ok.tree).filter(([, m]) => m.includes('unsolvable')), [], 'only the same axis makes a cycle');
+  const self = run({ r: { type: 'panel', controls: [{ s: { type: 'panel', size: ['100%y', '100%x'] } }] } });
+  assert.equal(issues(self.tree).filter(([, m]) => m.includes('unsolvable')).length, 1);
+});
+
+test('a term worth 0 is dropped, so "0%c" does not wait on the children (NB-304)', () => {
+  const { tree } = run({ r: { type: 'panel', controls: [{ p: { type: 'panel', size: ['0%c + 30px', 20], controls: [{ k: { type: 'panel', size: ['50%', 10] } }] } }] } });
+  assert.deepEqual(issues(tree).filter(([, m]) => m.includes('unsolvable')), []);
+});
+
+test('%sm leaves out, per axis, only the siblings whose size there starts with %sm (NB-310)', () => {
+  const { tree, byName } = run({ r: { type: 'stack_panel', size: [200, 200], controls: [
+    { a: { type: 'panel', size: ['100%sm', 40] } },
+    { b: { type: 'panel', size: [30, 10] } },
+  ] } });
+  layoutTree(tree, { w: 200, h: 200 });
+  assert.equal(byName.a[0].rect.w, 30);
+});
+
+test('a trailing space is a dangling number too, and a unit on every number is not (LAY-82, NB-303)', () => {
+  const { tree } = run({ r: { type: 'panel', controls: [
+    { a: { type: 'panel', size: ['10px ', 5] } },
+    { b: { type: 'panel', size: ['50% + 10', 5] } },
+    { c: { type: 'panel', size: ['10 px', 5] } },
+    { d: { type: 'panel', size: ['50% + 10px', 5] } },
+  ] } });
+  const got = issues(tree).filter(([, m]) => m.startsWith('Dangling'));
+  assert.equal(got.length, 2);
+});

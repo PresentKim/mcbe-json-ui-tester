@@ -1,0 +1,184 @@
+{
+ "namespace": "golden_creation_order",
+ "root": {
+  "type": "stack_panel",
+  "size": [
+   200,
+   80
+  ],
+  "controls": [
+   {
+    "early_reader": {
+     "type": "label",
+     "text": "#text",
+     "size": [
+      60,
+      10
+     ],
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "bindings": [
+      {
+       "binding_type": "view",
+       "source_control_name": "go_data",
+       "source_property_name": "#v",
+       "target_property_name": "#text"
+      }
+     ]
+    }
+   },
+   {
+    "go_data": {
+     "type": "panel",
+     "size": [
+      0,
+      0
+     ],
+     "property_bag": {
+      "#v": "A"
+     }
+    }
+   },
+   {
+    "late_reader": {
+     "type": "label",
+     "text": "#text",
+     "size": [
+      60,
+      10
+     ],
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "bindings": [
+      {
+       "binding_type": "view",
+       "source_control_name": "go_data",
+       "source_property_name": "#v",
+       "target_property_name": "#text"
+      }
+     ]
+    }
+   },
+   {
+    "box": {
+     "type": "panel",
+     "size": [
+      60,
+      10
+     ],
+     "controls": [
+      {
+       "cousin_reader": {
+        "type": "label",
+        "text": "#text",
+        "size": [
+         60,
+         10
+        ],
+        "color": [
+         1,
+         1,
+         1
+        ],
+        "bindings": [
+         {
+          "binding_type": "view",
+          "source_control_name": "go_late",
+          "source_property_name": "#v",
+          "target_property_name": "#text"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "go_late": {
+     "type": "panel",
+     "size": [
+      0,
+      0
+     ],
+     "property_bag": {
+      "#v": "B"
+     }
+    }
+   },
+   {
+    "sib_reader": {
+     "type": "label",
+     "text": "#text",
+     "size": [
+      60,
+      10
+     ],
+     "color": [
+      1,
+      1,
+      1
+     ],
+     "bindings": [
+      {
+       "binding_type": "view",
+       "source_control_name": "go_late2",
+       "source_property_name": "#v",
+       "target_property_name": "#text",
+       "resolve_sibling_scope": true
+      }
+     ]
+    }
+   },
+   {
+    "go_late2": {
+     "type": "panel",
+     "size": [
+      0,
+      0
+     ],
+     "property_bag": {
+      "#v": "C"
+     }
+    }
+   },
+   {
+    "desc_reader": {
+     "type": "label",
+     "text": "#text",
+     "size": [
+      60,
+      10
+     ],
+     "bindings": [
+      {
+       "binding_type": "view",
+       "source_control_name": "go_inner",
+       "source_property_name": "#v",
+       "target_property_name": "#text"
+      }
+     ],
+     "controls": [
+      {
+       "go_inner": {
+        "type": "panel",
+        "size": [
+         0,
+         0
+        ],
+        "property_bag": {
+         "#v": "D"
+        }
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "what": "A child whose base is a variable that nothing sets (vanilla sign.sign_screen uses $sign_text_multiline, set by the screen controller).",
+ "root": "golden_unset_variable_base.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": [],
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
+}

@@ -1,0 +1,18 @@
+{
+ "namespace": "golden_unset_binding_type",
+ "root": {
+  "type": "label",
+  "text": "#text",
+  "size": [
+   100,
+   10
+  ],
+  "bindings": [
+   {
+    "binding_type": "$golden_unset_type",
+    "binding_name": "#hud_title_text_string",
+    "binding_name_override": "#text"
+   }
+  ]
+ }
+}

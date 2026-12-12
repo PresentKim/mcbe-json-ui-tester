@@ -14,9 +14,11 @@ export class Scope {
     this.label = label;
     this.concrete = new Map();
     this.defaults = new Map();
+    this.nsOf = new Map(); // namespace of the file that wrote each declaration, for a short name the value holds
   }
-  declare(key, value) {
+  declare(key, value, ns) {
     if (value === null) return; // null counts as unset (CN-15)
+    if (ns) this.nsOf.set(key.replace(/\|default$/, ''), ns);
     if (key.endsWith('|default')) this.defaults.set(key.slice(0, -'|default'.length), value);
     else this.concrete.set(key, value);
   }
@@ -32,7 +34,15 @@ export class Scope {
     if (!hit) return undefined;
     let v = hit.value;
     if (depth < 8 && typeof v === 'string') {
-      if (/^\$[^\s()]+$/.test(v) && v !== name) {
+      // "$x": "$x" at a reference site passes the outer $x through (63 times in vanilla 1.26.70.3), so it reads
+      // from outside the scope that declared it; with nothing outside, a |default further in still applies
+      if (v === name) {
+        const outer = hit.scope.parent?.lookup(name, depth + 1, evalExpr);
+        if (outer !== undefined) return outer;
+        for (let s = this; s; s = s.parent) if (s.defaults.has(name)) return s.defaults.get(name);
+        return v;
+      }
+      if (/^\$[^\s()]+$/.test(v)) {
         const next = this.lookup(v, depth + 1, evalExpr);
         return next === undefined ? v : next;
       }
@@ -43,8 +53,19 @@ export class Scope {
     }
     return v;
   }
+  // namespace of the file that declared name, seen from here (the same scope raw() picks)
+  declaredNs(name) {
+    const hit = this.raw(name);
+    return hit ? hit.scope.nsOf.get(name) : undefined;
+  }
 }
 const wrap = (x) => (x === undefined ? undefined : fromJson(x));
+
+const namespaces = new WeakMap();
+function hasNamespace(cat, ns) {
+  if (!namespaces.has(cat)) namespaces.set(cat, new Set([...cat.defs.values()].map((d) => d.ns)));
+  return namespaces.get(cat).has(ns);
+}
 
 export function scopeVar(scope) {
   return (n) => wrap(scope.lookup(n, 0, false));
@@ -54,7 +75,8 @@ export function scopeVar(scope) {
 export function flatten(cat, id, diag, scope, seen = new Set()) {
   const def = cat.defs.get(id);
   if (!def) return null;
-  if (seen.has(id)) { diag('error', t('Inheritance cycle: {chain}', { chain: [...seen, id].join(' > ') }), id); return { props: {}, chain: [id], propNs: {}, pathKeys: [] }; }
+  // the client stops a cycle without a log line, filling each member once (NB-217)
+  if (seen.has(id)) { diag('warn', t('Inheritance cycle: {chain}. The client stops it and logs nothing [NB-217]', { chain: [...seen, id].join(' > ') }), id); return { props: {}, chain: [id], propNs: {}, pathKeys: [] }; }
   seen.add(id);
   let base = null;
   if (def.base) {
@@ -64,9 +86,14 @@ export function flatten(cat, id, diag, scope, seen = new Set()) {
       if (typeof v !== 'string') { diag('warn', t('@{base}: the variable base is not a string [CN-25]', { base: baseId }), id); baseId = null; }
       else baseId = qualify(v.replace(/^@/, ''), def.ns);
     }
+    // vanilla 1.26.70.3 furnace_screen_pocket.json declares inventory_half_screen@furnace_pocket.inventory_half_screen,
+    // and the client still shows that screen with the definition's own properties: a base that names the definition
+    // itself reads as no base. Not yet measured in isolation; a longer cycle stays an error.
+    if (baseId === id) { diag('info', t('{id} inherits itself; the client shows it as if it had no base', { id }), id); baseId = null; }
     if (baseId) {
       base = flatten(cat, baseId, diag, scope, seen);
-      if (!base) diag('error', `UI control reference not found: '${baseId}'`, id);
+      // a definition's own base that is missing: the client merges nothing and logs nothing (NB-217)
+      if (!base) diag('warn', t("{id} is based on '{base}', which does not exist. The client logs nothing and uses only this definition's own properties [NB-217]", { id, base: baseId }), id);
     }
   }
   const props = { ...(base ? base.props : {}) };
@@ -120,7 +147,7 @@ export function substitute(value, scope, ctx) {
   return value;
 }
 
-function forceEvaluate(raw, scope) {
+function forceEvaluate(raw, scope, { nullAsText = false } = {}) {
   let v = raw, note = null;
   for (let depth = 0; depth < 8 && typeof v === 'string'; depth++) {
     if (v.startsWith('$') && !v.includes(' ')) {
@@ -130,6 +157,9 @@ function forceEvaluate(raw, scope) {
     } else if (v.startsWith('(')) {
       const r = evaluate(v, { variable: scopeVar(scope) });
       if (r.error) return { value: NULL, note, error: t('Expression failed: {v}', { v }) };
+      // a null result leaves the written string in place, so requires reads "($missing)" as a non-empty string
+      // and applies the block (FILE-51, NB-728/NB-732 on Windows 1.26.70.3)
+      if (nullAsText && r.value.k === 'null') return { value: fromJson(v), note, nullText: v };
       if (r.value.k !== 'str' || !r.value.v.startsWith('(')) return { value: r.value, note };
       v = r.value.v;
     } else break;
@@ -137,7 +167,9 @@ function forceEvaluate(raw, scope) {
   return { value: fromJson(v ?? null), note };
 }
 
-const INVALID_IGNORED = 'An invalid value was provided for "ignored" field.';
+// The client turns only a boolean or a whole number into ignored, and logs nothing for anything else (NB-260); the
+// tester still points it out, in its own words.
+const INVALID_IGNORED = () => t('ignored is not a boolean or a whole number, so the client reads it as false and logs nothing [NB-260]');
 
 function evalGate(expr, scope) {
   const { value: v, note, error } = forceEvaluate(expr, scope);
@@ -145,7 +177,7 @@ function evalGate(expr, scope) {
   if (v.k === 'bool') return { value: v.v, note };
   if (v.k === 'int') return { value: v.v !== 0, note };
   if (v.k === 'null' || (v.k === 'str' && v.v.length > 1 && v.v.startsWith('#'))) return { value: false, note };
-  return { value: false, note, error: INVALID_IGNORED };
+  return { value: false, note, error: INVALID_IGNORED(), lint: true };
 }
 
 let nextId = 1;
@@ -155,7 +187,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   const diag = (level, msg) => env.diags.push({ level, msg, where: pathOf(parent) + '/' + name });
   // reference-site $ values belong to this control's frame (CN-14)
   const frame = new Scope(parentScope, name);
-  for (const [k, v] of Object.entries(inline || {})) if (k.startsWith('$')) frame.declare(k, v);
+  for (const [k, v] of Object.entries(inline || {})) if (k.startsWith('$')) frame.declare(k, v, env.ns);
 
   let flat = { props: {}, chain: [], propNs: {}, ns: env.ns, pathKeys: [] };
   if (ref) {
@@ -167,7 +199,14 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
     }
     if (id) {
       const f = flatten(cat, id, (lv, m, w) => env.diags.push({ level: lv, msg: m, where: w }), frame);
-      if (!f) diag('error', `UI control reference not found: '${id}'`);
+      // the client names only the definition, not its namespace, and says nothing when the namespace itself is
+      // missing; either way the control is made from its own properties (NB-206, NB-207)
+      if (!f) {
+        const dot = id.indexOf('.');
+        const ns = dot < 0 ? '' : id.slice(0, dot), bare = dot < 0 ? id : id.slice(dot + 1);
+        if (hasNamespace(cat, ns)) diag('error', `UI control reference not found: '${bare}'`);
+        else diag('warn', t("UI control reference '{id}': no file has the namespace '{ns}', so the client logs nothing and makes this control from its own properties [NB-206]", { id, ns }));
+      }
       else flat = f;
     }
   }
@@ -200,7 +239,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   // ignored is evaluated in the parent scope, before this control's own $ and variables (FILE-34, FILE-43)
   if (props.ignored !== undefined) {
     const g = evalGate(props.ignored, parentScope);
-    if (g.error) ndiag('error', g.error);
+    if (g.error) ndiag(g.lint ? 'warn' : 'error', g.error);
     if (g.note) node.diags.push({ level: 'info', msg: g.note });
     if (g.value) { node.ignored = true; node.type = props.type || null; return node; }
     // a gate that only this control declares is invisible to its own ignored
@@ -212,7 +251,15 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
     }
   }
 
-  for (const [k, v] of Object.entries(props)) if (k.startsWith('$') && !(inline && k in inline)) frame.declare(k, v);
+  for (const [k, v] of Object.entries(props)) if (k.startsWith('$') && !(inline && k in inline)) frame.declare(k, v, flat.propNs?.[k] || flat.ns);
+  // Which definition wrote a property: a vanilla screen leaves the variables that its screen controller sets unset in
+  // its JSON, so only a variable that a pack's own property names gets the client's warning below
+  node.vanillaDef = flat.chain[0] ? !!cat.defs.get(flat.chain[0])?.vanilla : !!parent?.vanillaDef;
+  const fromVanilla = (k) => {
+    if (inline && k in inline) return !!parent?.vanillaDef;
+    for (const id of flat.chain) { const d = cat.defs.get(id); if (d && k in (d.props || {})) return !!d.vanilla; }
+    return node.vanillaDef; // from a path key or a modification: count it as the definition's own
+  };
   // variables: object or array of objects, a block applies when `requires` holds (FILE-13, CN-18)
   let vars = props.variables;
   if (typeof vars === 'string') vars = frame.lookup(vars);
@@ -220,7 +267,10 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
   node.appliedVariables = [];
   for (const b of blocks) {
     if (!isObj(b)) continue;
-    const req = forceEvaluate(b.requires ?? null, frame);
+    // a vanilla requires reads variables that the screen sets at run time, which the tester may lack, so only a
+    // pack's own requires takes the client's null-as-text reading
+    const req = forceEvaluate(b.requires ?? null, frame, { nullAsText: !fromVanilla('variables') });
+    if (req.nullText) ndiag('warn', t('requires {v} evaluates to null, so the client keeps the written text and applies this block. Give the variable a default ($x|default) or compare it, as in ($x = true) [FILE-51]', { v: req.nullText }));
     if (req.note) ndiag('warn', t('requires: {note}. On Windows 1.26.65 a server form window written like this logged over 340,000 "Expected variable not found" warnings and froze the game (measured)', { note: req.note }));
     if (req.error || !truthy(req.value)) continue;
     node.appliedVariables.push(b.requires ?? '(always)');
@@ -230,14 +280,15 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
 
   const sctx = { unresolved: new Set(), diag: ndiag };
   const resolved = {};
+  const packUnset = new Set();
   for (const [k, v] of Object.entries(props)) {
     if (k.startsWith('$') || k === 'variables' || k === 'ignored') continue;
     if (k === 'controls') continue;
+    const before = sctx.unresolved.size, seen = new Set(sctx.unresolved);
     resolved[k] = k === 'modifications' ? v : substitute(v, frame, sctx);
-  }
-  if (Array.isArray(resolved.bindings)) {
     // whole-value $ substitution works in bindings (BND-12); $ inside expressions with a #property is substituted at bind time (BND-33)
-    resolved.bindings = resolved.bindings.map((b) => (isObj(b) ? substitute(b, frame, sctx) : b));
+    if (k === 'bindings' && Array.isArray(resolved.bindings)) resolved.bindings = resolved.bindings.map((b) => (isObj(b) ? substitute(b, frame, sctx) : b));
+    if (sctx.unresolved.size > before && !fromVanilla(k)) for (const x of sctx.unresolved) if (!seen.has(x)) packUnset.add(x);
   }
   node.props = resolved;
   node.type = resolved.type ?? null;
@@ -268,20 +319,36 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
       let { name: cname, base } = splitKey(key);
       let realName = cname;
       if (realName.startsWith('$')) realName = String(frame.lookup(realName) ?? realName);
+      let baseNs = childNs;
       if (base && base.startsWith('$')) {
         const v = frame.lookup(base);
-        if (typeof v !== 'string') { ndiag('error', `UI control reference not found: '${base}'`); continue; }
+        // the client still makes the child from its own properties, so one without a type logs a second line and is
+        // not drawn (golden unset-variable-base, 1.26.70.3)
+        if (typeof v !== 'string') {
+          ndiag('error', `UI control reference not found: '${base}'`);
+          node.children.push(instantiate(cat, null, realName, isObj(body) ? body : {}, frame, node, { ...env, ns: childNs }, []));
+          continue;
+        }
+        // a short name held in a variable is found in the namespace of the file that set the variable when the
+        // control's own namespace lacks it: emote_wheel_screen (persona_emote) sets $screen_bg_content to
+        // "emote_wheel_touch_zone" for common.base_screen's "bg_no_safezone_screen_panel@$screen_bg_content"
+        const vns = frame.declaredNs(base);
         base = v.replace(/^@/, '');
+        if (vns && !base.includes('.') && !cat.defs.has(qualify(base, childNs)) && cat.defs.has(qualify(base, vns))) baseNs = vns;
       }
       const pend = childPending.filter((p) => p.path[0] === realName).map((p) => ({ ...p, path: p.path.slice(1) }));
-      const child = instantiate(cat, base ? qualify(base, childNs) : null, realName, isObj(body) ? body : {}, frame, node, { ...env, ns: childNs }, pend);
+      const child = instantiate(cat, base ? qualify(base, baseNs) : null, realName, isObj(body) ? body : {}, frame, node, { ...env, ns: childNs }, pend);
       node.children.push(child);
     }
   }
   for (const p of pending) if (p.path.length > 0 && !node.children.some((c) => c.name === p.path[0])) {
     ndiag('warn', t("The path key target '{path}' does not exist [FILE-27]", { path: p.path.join('/') }));
   }
-  if (sctx.unresolved.size) node.diags.push({ level: 'info', msg: t('Unresolved variables: {list}', { list: [...sctx.unresolved].join(', ') }) });
+  // a property whose whole value is a variable that no scope holds: the client's property read logs this warning and
+  // keeps the text (NB-230; golden unset-binding-type)
+  for (const v of packUnset) ndiag('warn', `Expected variable not found in ancestor tree: '${v}'`);
+  const vanillaUnset = [...sctx.unresolved].filter((v) => !packUnset.has(v));
+  if (vanillaUnset.length) node.diags.push({ level: 'info', msg: t('Unresolved variables: {list}', { list: vanillaUnset.join(', ') }) });
   return node;
 }
 

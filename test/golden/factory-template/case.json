@@ -1,0 +1,9 @@
+{
+ "what": "A factory template whose view binding names a control placed after the factory's owner (SkyGear sg_quick_ids, NB-108): expect one 'could not be resolved' line naming the template's definition, each time the screen opens.",
+ "root": "golden_factory_template.root",
+ "client": null,
+ "measured": null,
+ "known_missing": [],
+ "known_extra": [],
+ "note": "Log from the 18:09 run of 2026-12-11, saved after the game closed normally (it writes its log in blocks, so a forced close loses the tail)."
+}

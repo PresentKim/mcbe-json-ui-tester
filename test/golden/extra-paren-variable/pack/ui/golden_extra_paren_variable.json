@@ -1,0 +1,19 @@
+{
+ "namespace": "golden_extra_paren_variable",
+ "root": {
+  "type": "label",
+  "size": [
+   100,
+   10
+  ],
+  "text": "$golden_label",
+  "$golden_flag": true,
+  "variables": [
+   {
+    "requires": "(not $golden_flag))",
+    "$golden_label": "extra paren held"
+   }
+  ],
+  "$golden_label|default": "extra paren ignored"
+ }
+}

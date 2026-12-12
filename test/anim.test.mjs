@@ -105,3 +105,13 @@ test('destroy_at_end removes the named ancestor and sends end_event', () => {
   assert.equal(r.destroyed, true);
   assert.equal(find('holder'), null);
 });
+
+test('wait_duration_scaler in the property bag does not change a wait (ANI-60, NB-609)', () => {
+  const { s, find } = setup({
+    w: { anim_type: 'wait', duration: 1, next: '@t.f' },
+    f: { anim_type: 'alpha', from: 1, to: 0, duration: 1 },
+    root: root([{ img: { type: 'image', alpha: '@t.w', property_bag: { wait_duration_scaler: 1000 } } }]),
+  });
+  s.advanceAnimations(1.5);
+  near(find('img').eff.alpha, 0.5);
+});
