@@ -19,7 +19,7 @@
 | 흉내 데이터 | 폼 제목·본문·버튼, HUD 타이틀·액션바, 상자 칸을 넣어 화면 컨트롤러를 흉내 낸다 |
 | 버튼 누름 | 버튼을 누르면 엔진의 응답을 흉내 낸다. 버튼 자신에 `collection_details`가 있으면 "selection = N", 없으면 "canceled". 상자 칸의 `button.container_auto_place`는 바로 옮기고, 터치의 `button.container_take_all_place_all`은 첫 탭에 칸을 고르고 다음에 탭한 칸과 맞바꾼다(실측) |
 | 시간 흐름 | "다음 틱"으로 컨트롤 상태를 유지한 채 데이터를 다시 보내 `once`, `visibility_changed`(preserved title 래치)를 시험한다 |
-| 진단 | 엔진 오류 문구(`Must define a source property name in the binding!` 등)와 규칙 ID가 붙은 경고. 없는 연산자, `* 1` 숫자 변환, 문자열을 숫자로 나누는 식(Windows 1.26.65 멈춤), 컬렉션 바인딩의 `binding_name`에 쓴 식, 자기 `ignored`에 닿지 않는 `$변수`, 더 높은 레이어에 가려진 라벨, 조상 레이어 합이 94를 넘는 아이템·플레이어 렌더러, 숫자가 된 `#entity_id` 등 |
+| 진단 | 엔진 오류 문구(`Must define a source property name in the binding!` 등)와 규칙 ID가 붙은 경고. 없는 연산자, `* 1` 숫자 변환, 문자열을 숫자로 나누는 식(Windows 1.26.65 멈춤), 컬렉션 바인딩의 `binding_name`에 쓴 식, 자기 `ignored`에 닿지 않는 `$변수`, 더 높은 레이어에 가려진 라벨, 조상 레이어 합이 94를 넘는 아이템·플레이어 렌더러, 숫자가 된 `#entity_id` 등. 클라이언트가 받아들이지만 잘못 도는 구성도 미리 경고한다: 슬롯을 누를 때마다 다시 만들어지거나 깜빡이는 컨트롤, 게임을 크래시시키는 세로 템플릿 그리드, 셀을 너무 많이 만드는 팩토리, 아무것도 그리지 않는 라벨(`src/engine/hazards.js`) |
 | 검사 | 컨트롤 트리, 정의 사슬, 사각형, 레이어, 속성 주머니, 바인딩, `$` 변수 |
 | 식 실험 | 바인딩 식과 속성 주머니를 넣으면 값과 함정을 바로 보여 준다 |
 | 아이템 아이콘 | `inventory_item_renderer`의 `#item_id_aux`(숫자 ID × 65536 + 데이터)와 상자 칸의 `#item_renderer_data`를 바닐라 아이템 아이콘으로 그린다. 블록은 인벤토리처럼 윗면·옆면 세 면의 입체, 꽃·횃불 같은 것은 납작한 그림 |
@@ -102,7 +102,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `tools/kit-compare.mjs`는 배치 전체를 비교한다. 1.26.70.3 클라이언트가 jui70 시험 팩들에 대해 준 컨트롤 트리(`--runs`, `--packs`)를 읽고, 테스터에서 위치, 크기, 레이어, 보임이 다른 컨트롤을 모두 찍는다. 애니메이션은 트리를 읽은 순간에 맞춰 26.8초를 돌린 뒤 비교한다(`--seconds`로 바꾼다). 실행 폴더의 `hud.json`은 팩마다 측정 때 한 일(HUD 상태, 그 상태에서 보낸 `event`, 팩별 `seconds`, 스크린샷에서 잰 `gridCellDelay`)을 정하고, `--textures`에는 바닐라 텍스처 크기를 읽을 클라이언트의 `ui.brarchive`를 준다.
 
-302건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
+314건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
 
 ## 3. 규칙 ID와 근거
 

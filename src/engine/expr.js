@@ -118,8 +118,12 @@ function arith(op, a, b) {
 
 const FORMAT = /^%\.(\d+)s$/;
 
+const isNumeral = (v) => v.k === 'str' && /^\d+\+?$/.test(v.v);
+const isNumber = (v) => v.k === 'int' || v.k === 'num';
+
 export function applyBinary(op, a, b, opts = {}) {
   const aStr = a.k === 'str', bStr = b.k === 'str';
+  if ('=<>'.includes(op) && ((isNumeral(a) && isNumber(b)) || (isNumber(a) && isNumeral(b)))) opts.hazards?.add('EXP-17');
   switch (op) {
     case '+':
       if (aStr || bStr) return reinterpret(str(textForConcat(a) + textForConcat(b)));
