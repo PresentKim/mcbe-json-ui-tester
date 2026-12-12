@@ -97,9 +97,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `test/golden/` holds small UIs measured in the real client with the Content Log they gave; `test/golden.test.mjs` checks the tester against each log, and `node tools/golden-kit.mjs <out dir>` builds one resource pack that puts every case on the HUD for measuring. Cases not yet measured are skipped (see `test/golden/README.md`).
 
-`tools/kit-compare.mjs` compares whole layouts: it reads the control trees that the 1.26.70.3 client gave for the jui70 test packs (`--runs`, `--packs`) and lists every control whose place, size, layer or visibility differs in the tester. Animations run for 26.8 seconds first, about the moment the trees were read (`--seconds` changes it).
+`tools/kit-compare.mjs` compares whole layouts: it reads the control trees that the 1.26.70.3 client gave for the jui70 test packs (`--runs`, `--packs`) and lists every control whose place, size, layer or visibility differs in the tester. Animations run for 26.8 seconds first, about the moment the trees were read (`--seconds` changes it). `hud.json` in the runs directory gives a pack its HUD states and its own `seconds`, and `--textures` names the client's `ui.brarchive`, which gives the sizes of vanilla textures.
 
-296 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
+299 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
 
 ## 3. Rule IDs and sources
 

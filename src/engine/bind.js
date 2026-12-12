@@ -404,6 +404,7 @@ export class Session {
             child.madeByHost = !!request;
             if (request?.bag) child.creationBag = request.bag;
             for (const d of env.diags) (node.bindDiags ||= []).push(d);
+            child.joinedFront = front && !!container.rect;
             if (front) container.children.unshift(child);
             else container.children.push(child);
             while (container.children.length > max) front ? container.children.pop() : container.children.shift();

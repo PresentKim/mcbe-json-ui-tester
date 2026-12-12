@@ -31,6 +31,17 @@ const sizeProp = (n) => n.anim?.size ?? n.props.size;
 const usesSelf = (spec, unit) => spec.kind === 'terms' && spec.terms.some((t) => t.unit === unit);
 const SIZE_MIN = -32768, SIZE_MAX = 32767;
 
+// The controls a label tells about its ellipsis: its siblings with notify_ellipses_sibling, any control otherwise (NB-538).
+function ellipsisTargets(label, root) {
+  const names = label.props.notify_on_ellipses;
+  if (!Array.isArray(names) || !names.length) return [];
+  const found = [];
+  const visit = (nodes, deep) => { for (const n of nodes) { if (names.includes(n.name)) found.push(n); if (deep) visit(n.children, deep); } };
+  if (jsonBool(label.props.notify_ellipses_sibling, false)) visit(label.parent?.children ?? [], false);
+  else visit([root], true);
+  return found;
+}
+
 export function layoutTree(root, screen, opts = {}) {
   const measure = opts.measure || defaultMeasure;
   const out = [];
@@ -83,9 +94,10 @@ export function layoutTree(root, screen, opts = {}) {
     if (p.type === 'image' && flagOn(p.default_size_scales_to_ratio)) {
       const tex = opts.textureSize?.(eff.texture);
       const dflt = specs.map((s) => s.kind === 'default');
-      if (tex && tex[0] > 0 && tex[1] > 0 && dflt[0] !== dflt[1]) {
-        if (dflt[0]) res[0] = res[1] * tex[0] / tex[1];
-        else res[1] = res[0] * tex[1] / tex[0];
+      if (tex && tex[0] > 0 && tex[1] > 0) {
+        if (dflt[0] && dflt[1]) [res[0], res[1]] = tex;
+        else if (dflt[0]) res[0] = res[1] * tex[0] / tex[1];
+        else if (dflt[1]) res[1] = res[0] * tex[1] / tex[0];
       }
     }
     return { res, specs };
@@ -190,7 +202,8 @@ export function layoutTree(root, screen, opts = {}) {
         const sz = c.size;
         const hidden = c.eff?.visible === false;
         const pos = [0, 0];
-        pos[ax] = cur;
+        // a cell put at the front of a stack already laid out does not move the others (measured, kit jui70-ka-6)
+        pos[ax] = c.joinedFront ? 0 : cur;
         if (jsonBool(node.props.use_child_anchors, false)) {
           const [fx, fy] = anchorFactor(c.props.anchor_from), [tx, ty] = anchorFactor(c.props.anchor_to);
           const f = [fx, fy], t = [tx, ty];
@@ -198,7 +211,7 @@ export function layoutTree(root, screen, opts = {}) {
         }
         // offset is ignored inside a stack (LAY-38)
         placed.push({ c, x: pos[0], y: pos[1], priorityHidden: priority ? priority.hidden.has(c) : undefined });
-        if (shown(c)) cur += sz[ax];
+        if (shown(c) && !c.joinedFront) cur += sz[ax];
         // %c across a stack adds the children too: two boards in a horizontal stack doubled its height (LAY-52)
         if (!hidden) { sum[ax] += sz[ax]; max[ax] = Math.max(max[ax], sz[ax]); sum[cross] += sz[cross]; max[cross] = Math.max(max[cross], sz[cross]); }
       }
@@ -289,7 +302,7 @@ export function layoutTree(root, screen, opts = {}) {
       const text = measure(node.eff?.text ?? '', scale, textWidthLimit(w), { linePadding: node.linePadding, maxHeight: h, font: node.eff?.fontType });
       node.textLines = text.lineTexts;
       node.textUnicode = text.unicode;
-      if (node.bag) node.bag.set('#using_ellipses', bool(text.ellipsis));
+      for (const n of [node, ...ellipsisTargets(node, root)]) n.bag?.set('#using_ellipses', bool(text.ellipsis));
     }
     if (node.props.type === 'custom' && node.props.renderer === 'name_tag_renderer') {
       const name = node.bag?.get('#playername');

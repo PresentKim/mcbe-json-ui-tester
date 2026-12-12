@@ -100,9 +100,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `test/golden/`에는 실제 클라이언트에서 잰 작은 UI와 그때 나온 콘텐츠 로그가 있다. `test/golden.test.mjs`가 테스터를 그 로그와 대조하고, `node tools/golden-kit.mjs <출력 폴더>`는 모든 사례를 HUD에 띄우는 측정용 리소스팩 하나를 만든다. 아직 재지 않은 사례는 건너뛴다(`test/golden/README.md`).
 
-`tools/kit-compare.mjs`는 배치 전체를 비교한다. 1.26.70.3 클라이언트가 jui70 시험 팩들에 대해 준 컨트롤 트리(`--runs`, `--packs`)를 읽고, 테스터에서 위치, 크기, 레이어, 보임이 다른 컨트롤을 모두 찍는다. 애니메이션은 트리를 읽은 순간에 맞춰 26.8초를 돌린 뒤 비교한다(`--seconds`로 바꾼다).
+`tools/kit-compare.mjs`는 배치 전체를 비교한다. 1.26.70.3 클라이언트가 jui70 시험 팩들에 대해 준 컨트롤 트리(`--runs`, `--packs`)를 읽고, 테스터에서 위치, 크기, 레이어, 보임이 다른 컨트롤을 모두 찍는다. 애니메이션은 트리를 읽은 순간에 맞춰 26.8초를 돌린 뒤 비교한다(`--seconds`로 바꾼다). 실행 폴더의 `hud.json`은 팩별 HUD 상태와 팩별 `seconds`를 정하고, `--textures`에는 바닐라 텍스처 크기를 읽을 클라이언트의 `ui.brarchive`를 준다.
 
-296건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
+299건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
 
 ## 3. 규칙 ID와 근거
 
