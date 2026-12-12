@@ -52,6 +52,15 @@ test('variables blocks apply when requires holds (FILE-13)', () => {
   assert.equal(buildTree(cat, 'n.r').tree.props.text, 'B');
 });
 
+test('an expression held by a variable is evaluated inside another expression, except from a variables block (kit jui70-km-1)', () => {
+  const textOf = (props) => {
+    const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({ namespace: 'n', r: { type: 'label', text: "('x' + $e)", ...props } }) })]);
+    return buildTree(cat, 'n.r').tree.props.text;
+  };
+  assert.equal(textOf({ $e: "('a' + 'b')" }), 'xab');
+  assert.equal(textOf({ variables: [{ requires: true, $e: "('a' + 'b')" }] }), "x('a' + 'b')");
+});
+
 test('derived property replaces the base object whole (FILE-37)', () => {
   const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({
     namespace: 'n',
@@ -146,6 +155,30 @@ test('an object where matches on any one member, and an empty or array where pic
   assert.deepEqual(names(buildCatalog([v, mods({ binding_name: '#b', binding_type: 'none' })])), ['#a']);
   assert.deepEqual(names(buildCatalog([v, mods({})])), ['#a', '#b']);
   assert.deepEqual(names(buildCatalog([v, mods([{ binding_name: '#a' }])])), ['#a', '#b']);
+});
+
+test('a pack error drops the whole overriding file in game mode (NB-888)', () => {
+  const p = { name: 'p', files: { 'ui/hud.json': JSON.stringify({ root_panel: { size: [1, 1], modifications: [
+    { array_name: 'controls', operation: 'insert_back', value: [{ x: { type: 'label' } }] },
+    { array_name: 'controls', operation: 'remove', control_name: 'gone' },
+  ] } }) } };
+  const { tree } = buildTree(buildCatalog([vanilla, p], { measured: true }), 'hud.root_panel');
+  assert.deepEqual(kids(tree).map((k) => k[0]), ['a', 'b']);
+  assert.equal(tree.props.size, undefined);
+});
+
+test('of two bases for one definition the key later in byte order wins (NB-889)', () => {
+  const winner = (key) => buildCatalog([
+    { name: 'vanilla', vanilla: true, files: { 'ui/_ui_defs.json': JSON.stringify({ ui_defs: ['ui/n.json'] }), 'ui/n.json': JSON.stringify({ namespace: 'n', 'r@n.m': {} }) } },
+    { name: 'p', files: { 'ui/n.json': JSON.stringify({ [key]: {} }) } },
+  ], { measured: true }).defs.get('n.r').base;
+  assert.equal(winner('r@n.z'), 'n.z');
+  assert.equal(winner('r@n.a'), 'n.m');
+});
+
+test('a child key without @ is named by the text after its first dot (NB-203)', () => {
+  const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({ namespace: 'n', r: { type: 'panel', controls: [{ 'a.b.c': { type: 'panel' } }] } }) })]);
+  assert.equal(buildTree(cat, 'n.r').tree.children[0].name, 'b.c');
 });
 
 test('an operation with neither control_name nor where is a pack error, but insert_back needs none (MOD-18, NB-888)', () => {

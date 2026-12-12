@@ -64,9 +64,14 @@ test('variables block expressions take string and number variables', () => {
   assert.equal(byName.n.props.text, 'abcd');
 });
 
-test('a variable holding an expression stays text inside another expression', () => {
+test('a variable holding an expression gives its result to another expression (NB-232)', () => {
   const { byName } = run({ r: { type: 'label', $e: "('a' + 'b')", text: "('x' + $e)" } });
-  assert.equal(byName.r.props.text, "x('a' + 'b')");
+  assert.equal(byName.r.props.text, 'xab');
+});
+
+test('a $ property does not see the others of its definition (NB-232)', () => {
+  const { byName } = run({ r: { type: 'label', $n: 'kc', $f: "('x' + $n)", text: '$f' } });
+  assert.equal(byName.r.props.text, 'x');
 });
 
 test('a view expression without #property fails only that binding (BND-05)', () => {
@@ -266,15 +271,14 @@ test('modifications on variables are skipped in measured mode (MOD-03)', () => {
   assert.deepEqual([count(true), count(false)], [1, 2]);
 });
 
-test('collection_index reads only under a collection stack and never on a label (COL-02, COL-38, COL-50)', () => {
+test('collection_index reads only right under a collection parent, whatever the type (COL-02, COL-38, COL-50)', () => {
   const cell = (i, type = 'panel') => ({ [`c${type}${i}`]: { type, collection_index: i, size: [10, 10], controls: [{ [`t${type}${i}`]: label({ bindings: [{ binding_type: 'collection', binding_collection_name: 'form_buttons', binding_name: '#form_button_text', binding_name_override: '#text' }] }) }] } });
   const lab = (i) => ({ [`l${i}`]: label({ collection_index: i, bindings: [{ binding_type: 'collection', binding_collection_name: 'form_buttons', binding_name: '#form_button_text', binding_name_override: '#text' }] }) });
   const { byName } = run({ r: { type: 'panel', controls: [
     { s: { type: 'stack_panel', collection_name: 'form_buttons', controls: [cell(1), lab(2)] } },
     { p: { type: 'panel', collection_name: 'form_buttons', controls: [cell(2)] } },
   ] } }, {}, { measured: true }, {}, { form_buttons: [{ '#form_button_text': 'a' }, { '#form_button_text': 'b' }, { '#form_button_text': 'c' }] });
-  assert.deepEqual([byName.tpanel1.eff.text, byName.tpanel2.eff.text, byName.l2.eff.text], ['b', 'a', '']);
+  assert.deepEqual([byName.tpanel1.eff.text, byName.tpanel2.eff.text, byName.l2.eff.text], ['b', 'a', 'c']);
   assert.ok(byName.p.bindDiags.some((d) => /COL-01/.test(d.msg)));
   assert.ok(byName.cpanel2.bindDiags.some((d) => /COL-38/.test(d.msg)));
-  assert.ok(byName.l2.bindDiags.some((d) => /COL-02/.test(d.msg)));
 });

@@ -9,6 +9,11 @@ test('lang files map keys to the text after the first =', () => {
   assert.equal(lang.has('## comment'), false);
 });
 
+test('lang values stop at a tab or ##, read \\n and drop empty entries (NB-548)', () => {
+  const read = parseLang('A.One=x\\ny\t# note\nb=1## c\nempty=\n  c=3\r\n');
+  assert.deepEqual([...read], [['a.one', 'x\ny'], ['b', '1'], ['c', '3']]);
+});
+
 test('labels translate a whole key, then lowercase, else keep the text', () => {
   assert.equal(localize('container.inventory', lang), 'Inventory');
   assert.equal(localize('GUI.OK', lang), 'OK');

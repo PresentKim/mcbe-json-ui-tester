@@ -194,8 +194,9 @@ test('the wheel moves the content and box, clamps, and keeps the first scroll_sp
   const { tree, byName } = run(panel([{ a: scroller(400, { scroll_speed: 2 }) }, { b: { type: 'panel', size: [100, 100], offset: [0, 100], ...corner, controls: [{ v: scroller(400, { scroll_speed: 5 }) }] } }]));
   const under = (view, name) => { let hit = null; walk(view, (n) => { if (n.name === name) hit = n; }); return hit; };
   const [a, b] = [byName.a, byName.v];
-  assert.equal(a.bag.get('#scrolled_to_end').v, false);
+  assert.equal(a.bag.get('#scrolled_to_end').v, true);
   wheelScroll(a, -1);
+  assert.equal(a.bag.get('#scrolled_to_end').v, false);
   wheelScroll(b, -1);
   layoutTree(tree, { w: 200, h: 200 });
   assert.deepEqual([a.scrollPos, b.scrollPos], [40, 40]);

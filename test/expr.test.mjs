@@ -75,8 +75,7 @@ test('string minus removes every occurrence (EXP-12)', () => {
   const c = { prop: () => fromJson(':20:10') };
   assert.equal(show(evaluate("(#t - ':')", c).value), 'Int(2010)');
 });
-test('literal is not truncated in game mode (EXP-10)', () => {
-  assert.equal(show(evaluate("('%.3s' * 'abcdef')", { opts: { literalNoTruncate: true } }).value), 'Text("abcdef")');
+test('a literal is truncated like a binding value (EXP-10)', () => {
   assert.equal(show(evaluate("('%.3s' * 'abcdef')", {}).value), 'Text("abc")');
 });
 test('a result wrapped in quotes is read back as the text between them (entity-doll-probe 3.1)', () => {

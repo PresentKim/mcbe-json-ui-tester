@@ -97,7 +97,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `test/golden/` holds small UIs measured in the real client with the Content Log they gave; `test/golden.test.mjs` checks the tester against each log, and `node tools/golden-kit.mjs <out dir>` builds one resource pack that puts every case on the HUD for measuring. Cases not yet measured are skipped (see `test/golden/README.md`).
 
-252 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
+`tools/kit-compare.mjs` compares whole layouts: it reads the control trees that the 1.26.70.3 client gave for the jui70 test packs (`--runs`, `--packs`) and lists every control whose place, size, layer or visibility differs in the tester. Animations run for 26.8 seconds first, about the moment the trees were read (`--seconds` changes it).
+
+296 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
 
 ## 3. Rule IDs and sources
 
@@ -117,7 +119,7 @@ IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the aut
 - **Engine renderers**: besides item icons and `gradient_renderer`, engine renderers (`live_player_renderer`, `paper_doll_renderer`, ...) are placeholders, shown with "Outlines". Known in-game results about them are reported as diagnostics.
 - **Engine data is mocked.** Only part of the screen controller bindings exist in `src/engine/host.js`; unknown globals are absent (or `#visible` false). Arrow keys move focus and Enter sends `button.menu_ok` by the client's focus rules, and controls outside the highest-layer `modal` get no input; the gamepad cursor, `focus_magnet_enabled`, the `custom` navigation mode, screen stacks and sounds are not simulated. Overlays that depend on engine globals such as `#using_touch` may show in the chest screen. The distance of one wheel notch was not measured.
 - **Animation** follows the client code; `aseprite_flip_book`, the first frame fast-forward and screen entrance events are missing.
-- **Text**: line breaks and widths use the game font's advance table (`data/font-metrics.json`). Glyph shapes come from the browser font. `font_size` is 0.5, 1, 2 and 4 times for `small`, `normal`, `large` and `extra_large`; `medium` is `normal` (measured).
+- **Text**: line breaks and widths use the game font's advance table (`data/font-metrics.json`). `font_type` has its own widths and line heights for `MinecraftTen`, `smooth`, `unicode`, `rune` and the vanilla aliases; a newline or a character `MinecraftTen` lacks moves the whole text to the bitmap fonts (measured). Glyph shapes come from the browser font. `font_size` is 0.5, 1, 2 and 4 times for `small`, `normal`, `large` and `extra_large`; `medium` is `normal` (measured).
 - **Textures**: PNG and JPG only. The client tries `.tga` first, so a TGA-only texture is not drawn; a PNG or JPG next to it is drawn instead.
 - **Crashes and freezes are not simulated**; they are reported as diagnostics.
 - **Version**: based on vanilla 1.26.50.4. Another vanilla folder runs with its structure.
@@ -147,6 +149,7 @@ IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the aut
 | `src/engine/origin.js` | Tells vanilla's own findings from the pack's |
 | `src/engine/clientlog.js` | Reads a Content Log and matches its lines to findings |
 | `test/golden/`, `tools/golden-kit.mjs` | Cases measured in the client, and the pack that shows them |
+| `src/engine/uitree.js`, `tools/kit-compare.mjs` | Comparison with control trees read from the running client |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | Every vanilla screen through the tester, and the findings it gave |
 | `tools/sync-rules.mjs`, `data/rules.json` | The guide's rules from bedrock-research |
 | `.github/workflows/pages.yml` | Tests, the vanilla sweep against its baseline, the rule check, and the GitHub Pages deploy on every push to `main` |

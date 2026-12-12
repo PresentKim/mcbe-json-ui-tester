@@ -72,10 +72,8 @@ test('anchored offset values replace the offset on edge anchors', () => {
 });
 
 test('vertical rescaling fits rows to the grid height', () => {
-  const n = lay({ r: { type: 'grid', size: [100, 25], grid_rescaling_type: 'vertical', controls: [
-    { a: box([10, 10]) }, { b: box([10, 10]) }, { c: box([10, 10]) }, { d: box([10, 10]) }, { e: box([10, 10]) },
-  ] } });
-  const at = (c) => [c.rect.x - n.r.rect.x, c.rect.y - n.r.rect.y];
-  assert.deepEqual(at(n.c), [20, 0]);
-  assert.deepEqual(at(n.d), [0, 10]);
+  const n = lay({ cell: box([10, 10]), r: { type: 'grid', size: [100, 25], grid_rescaling_type: 'vertical', grid_item_template: 'n.cell', maximum_grid_items: 5 } });
+  const at = (c) => [c.rect.x - n.r.rect.x, c.rect.y - n.r.rect.y].map((v) => Math.round(v * 100) / 100);
+  assert.deepEqual(at(n.r.children[2]), [66.67, 2.5]);
+  assert.deepEqual(at(n.r.children[3]), [0, 12.5]);
 });

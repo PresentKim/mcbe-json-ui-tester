@@ -42,13 +42,29 @@ test('font layout: words wrap at spaces, a trailing newline adds no line', async
   assert.equal(r.h, 20);
 });
 
-test('font: in a Korean UI, ASCII in a text with Korean takes the unicode font, ASCII-only text keeps default8 (measured in game)', async () => {
+test('font: one glyph page character moves the whole text to the glyph pages (NB-527, NB-541)', async () => {
   const { createMeasure } = await import('../src/engine/font.js');
   const fs = await import('node:fs');
   const metrics = JSON.parse(fs.readFileSync(new URL('../data/font-metrics.json', import.meta.url), 'utf8'));
-  const ko = createMeasure(metrics, { unicodeAscii: true }), en = createMeasure(metrics);
-  // "/menu" in a Korean sentence is 20 GUI px in game; alone, as an invite code is, it stays default8
-  assert.equal(ko('/menu 또는').w - ko(' 또는').w, 21);
-  assert.equal(ko('§eQHJUJB').w, 36);
-  assert.equal(en('/menu 또는').w - en(' 또는').w, 30);
+  const width = (text, scale) => createMeasure(metrics)(text, scale).w;
+  assert.equal(width('§eQHJUJB'), 36);
+  const measured = { '一': 8, '一一': 16, 'ㄱ': 7, 'ㄱㄱ': 13, 'あ': 7, 'ᄀ': 9, '☃': 9, 'AA一': 16, '§lA一': 14, 가나: 14, 완료: 14 };
+  for (const [text, want] of Object.entries(measured)) assert.equal(width(text), want, text);
+  assert.equal(width('가', 1.5), 11);
+});
+
+test('font: font_type widths and line heights match the client (kit jui70-km-2)', async () => {
+  const { createMeasure } = await import('../src/engine/font.js');
+  const fs = await import('node:fs');
+  const measure = createMeasure(JSON.parse(fs.readFileSync(new URL('../data/font-metrics.json', import.meta.url), 'utf8')));
+  const size = (font, text, scale = 1) => { const { w, h } = measure(text, scale, Infinity, { font }); return [w, Math.round(h * 4)]; };
+  const measured = [
+    ['MinecraftTen', 'ABCD', [23, 47]], ['MinecraftTen', 'Hello World 123', [77, 47]], ['MinecraftTen', 'A가B', [15, 40]],
+    ['MinecraftTen', 'ABCD\nABCD', [24, 80]], ['MinecraftTenEmoticon', 'ABCD', [23, 60]],
+    ['smooth', 'ABCD', [21, 53]], ['smooth', 'Hello World 123', [59, 53]], ['smooth', 'A가B', [19, 53]], ['smooth', 'A\nA\nA', [6, 160]],
+    ['SmoothSmall', 'ABCD', [21, 40]], ['unicode', 'ABCD', [16, 40]], ['rune', 'ABCD', [21, 40]],
+    [undefined, "x('a' + 'b')", [48, 40]], [undefined, '(1 + 2)', [34, 40]],
+  ];
+  for (const [font, text, want] of measured) assert.deepEqual(size(font, text), want, `${font} ${text}`);
+  assert.equal(measure('ABCD', 2, Infinity, { font: 'MinecraftTen' }).w, 45);
 });

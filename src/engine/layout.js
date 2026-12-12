@@ -54,7 +54,7 @@ export function layoutTree(root, screen, opts = {}) {
     const label = p.type === 'label';
     const scale = (FONT_SCALE[p.font_size] ?? 1) * (typeof p.font_scale_factor === 'number' && p.font_scale_factor > 0 ? p.font_scale_factor : 1);
     let text = null;
-    if (label) text = measure(eff.text ?? '', scale, Infinity, { linePadding: linePaddingOf(p) });
+    if (label) text = measure(eff.text ?? '', scale, Infinity, { linePadding: linePaddingOf(p), font: eff.fontType });
     const order = usesSelf(specs[0], '%y') && !usesSelf(specs[1], '%x') ? [1, 0] : [0, 1];
     for (const ax of order) {
       const spec = specs[ax];
@@ -70,11 +70,16 @@ export function layoutTree(root, screen, opts = {}) {
       res[ax] = resolveTerms(spec, { parent, childSum: 0, childMax: 0, siblingMax: siblingMax?.[ax] ?? 0, selfW: res[0], selfH: res[1] });
     }
     // bound sizes: relative multiplier of the parent, or pixels with _absolute (LAY-10, CN-39)
+    const boundAxes = [0, 1].map((ax) => ['', '_absolute'].some((suffix) => eff[`#size_binding_${'xy'[ax]}${suffix}`] !== undefined));
+    for (const ax of [0, 1]) if (boundAxes[1 - ax] && !boundAxes[ax] && specs[ax].kind === 'terms' && specs[ax].terms.length > 1) {
+      specs[ax] = { kind: 'terms', terms: specs[ax].terms.slice(0, 1) };
+      res[ax] = resolveTerms(specs[ax], { parent: ax === 0 ? pw : ph, childSum: 0, childMax: 0, siblingMax: siblingMax?.[ax] ?? 0, selfW: res[0], selfH: res[1] });
+    }
     if (eff['#size_binding_x'] !== undefined) res[0] = eff['#size_binding_x'] * pw;
     if (eff['#size_binding_y'] !== undefined) res[1] = eff['#size_binding_y'] * ph;
     if (eff['#size_binding_x_absolute'] !== undefined) res[0] = eff['#size_binding_x_absolute'];
     if (eff['#size_binding_y_absolute'] !== undefined) res[1] = eff['#size_binding_y_absolute'];
-    if (label && specs[0].kind !== 'default' && specs[1].kind === 'default') res[1] = measure(eff.text ?? '', scale, textWidthLimit(res[0]), { linePadding: linePaddingOf(p) }).h;
+    if (label && specs[0].kind !== 'default' && specs[1].kind === 'default') res[1] = measure(eff.text ?? '', scale, textWidthLimit(res[0]), { linePadding: linePaddingOf(p), font: eff.fontType }).h;
     if (p.type === 'image' && flagOn(p.default_size_scales_to_ratio)) {
       const tex = opts.textureSize?.(eff.texture);
       const dflt = specs.map((s) => s.kind === 'default');
@@ -110,6 +115,7 @@ export function layoutTree(root, screen, opts = {}) {
   }
   function measureNodeRaw(node, pw, ph, siblingMax, forced) {
     const { res, specs } = sizeOf(node, pw, ph, siblingMax);
+    for (const ax of [0, 1]) if (isInSizeCycle(node, ax)) { res[ax] = 0; specs[ax] = { kind: 'forced' }; }
     // a scroll view's engine sizes its scrollbar box (sizeScrollBoxes)
     if (node.engineSize) for (const ax of [0, 1]) if (node.engineSize[ax] !== undefined) { res[ax] = node.engineSize[ax]; specs[ax] = { kind: 'forced' }; }
     // a stack parent decides the size of a "fill" axis (CN-49)
@@ -122,7 +128,7 @@ export function layoutTree(root, screen, opts = {}) {
     if (needKids) {
       for (const ax of [0, 1]) {
         const spec = specs[ax];
-        const coef = node.props.type === 'grid' ? gridCoefficient(spec) : 0;
+        const coef = kids.template ? gridCoefficient(spec) : 0;
         if (coef > 0) res[ax] = coef * kids.dims[ax] * kids.cell[ax];
         else if (Number.isNaN(res[ax])) res[ax] = node.props.type === 'grid' ? kids.extent[ax] : kids.sum[ax];
         else if (usesChildren(spec)) res[ax] = resolveTerms(spec, envOf(ax));
@@ -170,7 +176,8 @@ export function layoutTree(root, screen, opts = {}) {
         sizes.set(c, measureKid(c).slice());
       }
       const len = (node.props.orientation ?? 'vertical') === 'vertical' ? h : w;
-      const priority = flagOn(node.props.use_priority) ? stackPriority(kids, sizes, ax, len) : null;
+      const priorityAxis = (node.props.orientation ?? 'vertical') === 'vertical' ? 1 : 0;
+      const priority = flagOn(node.props.use_priority) ? stackPriority(kids, sizes, priorityAxis, len) : null;
       const shown = (c) => c.eff?.visible !== false && !priority?.hidden.has(c);
       for (const [c, sz] of sizes) if (shown(c)) used += sz[ax]; // hidden children take no space (LAY-04)
       const share = fills.length ? Math.max(0, ((ax === 0 ? w : h) - used) / fills.filter(shown).length || 0) : 0;
@@ -197,38 +204,42 @@ export function layoutTree(root, screen, opts = {}) {
       }
       extent[ax] = sum[ax]; extent[cross] = max[cross];
     } else if (node.props.type === 'grid') {
-      const dims = node.gridDims || node.props.grid_dimensions || null;
-      let cellW = 0, cellH = 0;
-      for (const c of kids) { const sz = measureKid(c); cellW = Math.max(cellW, sz[0]); cellH = Math.max(cellH, sz[1]); }
-      const cell = [cellW, cellH];
-      const fitCols = Math.max(1, Math.floor(w / (cellW || 1)));
-      let cols = dims ? dims[0] : fitCols, rescaledRows = null;
-      if (node.props.grid_rescaling_type === 'horizontal') cols = fitCols; // LAY-30
-      else if (node.props.grid_rescaling_type === 'vertical') {
-        rescaledRows = Math.max(1, Math.floor(h / (cellH || 1)));
-        cols = Math.max(1, Math.ceil(kids.length / rescaledRows));
-      } else if (dims && w > 0) {
-        // fixed dimensions split the grid width into equal cells, and a template wider than a cell wraps to its own row (LAY-41)
-        cols = Math.min(dims[0], fitCols);
-        cellW = Math.max(cellW, w / dims[0]);
+      const p = node.props;
+      const template = typeof p.grid_item_template === 'string';
+      const measured = kids.map((c) => measureKid(c).slice());
+      const first = Math.max(0, kids.findIndex((c) => c.fromFactory));
+      const unsized = (c) => sizePair(sizeProp(c)).map((s) => { const spec = parseSize(s); return spec.kind !== 'terms' || spec.terms.length === 0; });
+      const cell = measured[first];
+      const own = [w, h];
+      const fit = (ax, size = cell) => Math.max(1, Math.trunc(own[ax] / (size[ax] || 1)));
+      const rescaling = RESCALE_AXIS[p.grid_rescaling_type], filling = RESCALE_AXIS[p.grid_fill_direction];
+      const dims = [...(node.gridDims || p.grid_dimensions || [0, 0])];
+      if (rescaling !== undefined) {
+        dims[rescaling] = fit(rescaling);
+        dims[1 - rescaling] = Math.ceil(kids.length / dims[rescaling]);
+      } else if (filling !== undefined) {
+        dims[filling] = fit(filling);
+        dims[1 - filling] = 1;
       }
-      const vertical = node.props.grid_fill_direction === 'vertical';
-      const rowsFixed = dims ? dims[1] : Math.ceil(kids.length / cols);
+      const slot = [0, 1].map((ax) => (dims[ax] ? own[ax] / dims[ax] : 0));
+      const firstCell = unsized(kids[first]).map((open, ax) => (open ? slot[ax] : cell[ax]));
+      const columns = rescaling === 1 ? Math.ceil(kids.length / fit(1, firstCell)) : fit(0, firstCell);
+      const step =[0, 1].map((ax) => (ax === rescaling ? cell[ax] : slot[ax]));
+      const start = [0, 1].map((ax) => (ax === rescaling && cell[ax] > 0 ? 0.5 * (own[ax] % cell[ax]) : 0));
       kids.forEach((c, i) => {
-        // explicit grid_position wins; template cells fill row-major and ignore their own anchor/offset (LAY-41)
-        let col, row;
-        if (Array.isArray(c.props.grid_position)) [col, row] = c.props.grid_position;
-        else if (vertical) { row = i % rowsFixed; col = Math.floor(i / rowsFixed); }
-        else { col = i % cols; row = Math.floor(i / cols); }
-        placed.push({ c, x: col * cellW, y: row * cellH });
-        extent[0] = Math.max(extent[0], (col + 1) * cellW);
-        extent[1] = Math.max(extent[1], (row + 1) * cellH);
+        const position = template ? [i % columns, Math.floor(i / columns)] : [0, 1].map((ax) => jsonInt(c.props.grid_position?.[ax], 0));
+        const filled = unsized(c).map((open, ax) => (open ? slot[ax] : undefined));
+        const size = filled.some((v) => v !== undefined) ? measureKid(c, filled) : measured[i];
+        const at = position.map((n, ax) => start[ax] + n * step[ax]);
+        placed.push({ c, x: at[0], y: at[1] });
+        for (const ax of [0, 1]) {
+          extent[ax] = Math.max(extent[ax], at[ax] + size[ax]);
+          sum[ax] += size[ax];
+          max[ax] = Math.max(max[ax], size[ax]);
+        }
       });
-      sum[0] = extent[0]; sum[1] = extent[1]; max[0] = cellW; max[1] = cellH;
-      const fixed = isNone(node.props.grid_rescaling_type) && isNone(node.props.grid_fill_direction);
-      const gridDims = fixed && dims ? [dims[0], dims[1]] : [cols, rescaledRows ?? rowsFixed];
       node.kidsLayout = placed;
-      return { sum, max, extent, dims: gridDims, cell };
+      return { sum, max, extent, dims, cell, template };
     } else {
       for (const c of kids) {
         const sz = measureKid(c);
@@ -251,7 +262,7 @@ export function layoutTree(root, screen, opts = {}) {
             if (vy !== undefined && fy !== 0.5) oy = (fy === 1 ? -1 : 1) * vy * h;
           }
         }
-        const x = fx * w - tx * sz[0] + ox, y = fy * h - ty * sz[1] + oy;
+        const x = fx && isInSizeCycle(node, 0) ? 0 : fx * w - tx * sz[0] + ox, y = fy && isInSizeCycle(node, 1) ? 0 : fy * h - ty * sz[1] + oy;
         placed.push({ c, x, y });
         if (c.eff?.visible !== false) {
           for (const a of [0, 1]) {
@@ -275,7 +286,7 @@ export function layoutTree(root, screen, opts = {}) {
       const scale = (FONT_SCALE[p.font_size] ?? 1) * (typeof p.font_scale_factor === 'number' && p.font_scale_factor > 0 ? p.font_scale_factor : 1);
       node.fontScale = scale;
       node.linePadding = linePaddingOf(p);
-      const text = measure(node.eff?.text ?? '', scale, textWidthLimit(w), { linePadding: node.linePadding, maxHeight: h });
+      const text = measure(node.eff?.text ?? '', scale, textWidthLimit(w), { linePadding: node.linePadding, maxHeight: h, font: node.eff?.fontType });
       node.textLines = text.lineTexts;
       node.textUnicode = text.unicode;
       if (node.bag) node.bag.set('#using_ellipses', bool(text.ellipsis));
@@ -321,7 +332,7 @@ export function layoutTree(root, screen, opts = {}) {
   return out;
 }
 
-const isNone = (v) => v === undefined || v === 'none';
+const RESCALE_AXIS = { horizontal: 0, vertical: 1 };
 
 function gridCoefficient(spec) {
   if (spec.kind === 'default') return 1;
@@ -445,6 +456,11 @@ function scrollTo(view, pos) {
   if (!s?.content?.size || !s.port?.size) return false;
   const { axis } = s;
   const max = Math.max(0, s.content.size[axis] - s.port.size[axis]);
+  const forced = view.bag?.get('#force_scroll_to_end');
+  if (forced?.k === 'bool' && forced.v) { view.bag.set('#force_scroll_to_end', bool(false)); pos = max; }
+  if (flagOn(view.props.jump_to_bottom_on_update) && view.scrollMax !== max) pos = max;
+  view.scrollMax = max;
+  const before = view.scrollPos ?? 0;
   view.scrollPos = Math.min(max, Math.max(0, pos));
   const shift = -Math.trunc(view.scrollPos * 8) / 8;
   s.content.scrollShift = axis === 0 ? [shift, 0] : [0, shift];
@@ -457,7 +473,7 @@ function scrollTo(view, pos) {
     if (!bag.has('#scrollbar_hit_bottom')) bag.set('#scrollbar_hit_bottom', bool(false));
     const fits = scrollRatio(s) === 1;
     if (fits || (axis === 1 && max - view.scrollPos < 0.1)) bag.set('#scrollbar_hit_bottom', bool(true));
-    bag.set('#scrolled_to_end', bool(max <= view.scrollPos));
+    if (view.scrollPos !== before || !bag.has('#scrolled_to_end')) bag.set('#scrolled_to_end', bool(view.scrollPos === before || max <= view.scrollPos));
     bag.set('#scroll_bar_visible', bool(!fits || flagOn(view.props.scrollbar_always_visible)));
   }
   return true;
@@ -531,9 +547,19 @@ const isUnder = (n, anc) => { for (let p = n.parent; p; p = p.parent) if (p === 
 // axis whose child is sized by its parent on the same axis, and a control whose width and height are each sized by the
 // other, or by themselves. The client names every control whose rule is left unsolved, which takes in the controls
 // placed by these too; the tester names only the ones that wait on each other.
+const specOf = (n) => sizePair(sizeProp(n)).map((s) => parseSize(s));
+const has = (s, units) => s.kind === 'terms' && s.terms.some((t) => units.includes(t.unit));
+
+function sizesByChildrenSizedByIt(node, ax) {
+  const units = node.props.type === 'grid' && node.props.grid_item_template ? ['%cm'] : ['%c', '%cm'];
+  return has(specOf(node)[ax], units) && node.children.some((c) => !c.ignored && has(specOf(c)[ax], ['%']));
+}
+
+function isInSizeCycle(node, ax) {
+  return sizesByChildrenSizedByIt(node, ax) || (!!node.parent && has(specOf(node)[ax], ['%']) && sizesByChildrenSizedByIt(node.parent, ax));
+}
+
 function findUnsolvable(nodes) {
-  const specOf = (n) => sizePair(sizeProp(n)).map((s) => parseSize(s));
-  const has = (s, units) => s.kind === 'terms' && s.terms.some((t) => units.includes(t.unit));
   const stuck = new Set();
   for (const n of nodes) {
     if (n.ignored) continue;

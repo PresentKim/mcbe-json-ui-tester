@@ -29,8 +29,8 @@ test('a group with two operands is null and the rest still evaluates', () => {
   assert.equal(ev("('E=' + (1 AND 1) + 0)"), 'Text("E=0")');
 });
 
-test('unary plus before a group makes the whole expression null', () => {
-  assert.equal(ev("('U=' + (+(#n = 7)) + 0)"), 'Json(Null)');
+test('unary plus turns a group or a string into an integer (NB-722, NB-727)', () => {
+  assert.equal(ev("('U=' + (+(#n = 7)) + 0)"), 'Text("U=1")');
   assert.equal(ev("('U=' + (+'abc') + 0)"), 'Text("U=00")');
 });
 

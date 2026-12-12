@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Builds data/font-metrics.json: glyph advances of the game's bitmap fonts, read from the
-// font.brarchive of an installed client (the glyph pictures themselves are not copied).
+// Builds data/font-metrics.json: glyph advances of the game's fonts, read from the font.brarchive and
+// the font folder of an installed client (the glyph pictures themselves are not copied).
 //   node tools/build-font-metrics.mjs "<…>/Minecraft for Windows/Content/data/resource_packs/vanilla/__brarchive/font.brarchive"
-// default8.png: 16×16 cells of 8 px, a glyph is as wide as its last opaque column (+1 px gap).
+// default8.png, ascii_sga.png: 16 cells per row, the cell height in the json beside it (NB-524); a glyph is as
+// wide as its last opaque column (+1 px gap).
 // glyph_XX.png: unicode page XX, 16×16 cells of 16 px drawn at half size; the left and right
 // opaque columns are stored as in the Java glyph_sizes.bin (left << 4 | right).
 import fs from 'node:fs';
@@ -72,21 +73,62 @@ function decodeAlpha(buf) {
   return { w, h, alpha };
 }
 
-function columns(img, cx, cy, cell) {
+function columns(img, cx, cy, cell, height = cell) {
   let left = -1, right = -1;
   for (let x = 0; x < cell; x++) {
-    for (let y = 0; y < cell; y++) {
-      if (img.alpha(cx * cell + x, cy * cell + y) > 0) { if (left < 0) left = x; right = x; break; }
+    for (let y = 0; y < height; y++) {
+      if (img.alpha(cx * cell + x, cy * height + y) > 0) { if (left < 0) left = x; right = x; break; }
     }
   }
   return [left, right];
 }
 
 const files = readArchive(archive);
-const ascii = decodeAlpha(files['default8.png']);
-const asciiCell = ascii.w / 16;
-const asciiRight = [];
-for (let c = 0; c < 256; c++) asciiRight.push(columns(ascii, c % 16, c >> 4, asciiCell)[1]);
+const rightColumns = (name) => {
+  const img = decodeAlpha(files[`${name}.png`]);
+  const { ascii_character_height: height = 8 } = JSON.parse(files[`${name}.json`].toString('utf8'));
+  return Array.from({ length: 128 }, (_, c) => columns(img, c % 16, c >> 4, img.w / 16, height * img.h / 128)[1]);
+};
+const asciiRight = rightColumns('default8');
+const runeRight = rightColumns('ascii_sga');
+
+const round = (v) => Math.round(v * 1e4) / 1e4;
+
+function trueTypeAdvances(font, count) {
+  const tables = {};
+  for (let i = 0; i < font.readUInt16BE(4); i++) tables[font.toString('latin1', 12 + i * 16, 16 + i * 16)] = font.readUInt32BE(20 + i * 16);
+  const { cmap, hhea, hmtx } = tables;
+  const subtables = Array.from({ length: font.readUInt16BE(cmap + 2) }, (_, i) => cmap + font.readUInt32BE(cmap + 8 + i * 8));
+  const map = subtables.find((at) => font.readUInt16BE(at) === 4);
+  const segments = font.readUInt16BE(map + 6) / 2;
+  const glyphOf = (cp) => {
+    for (let i = 0; i < segments; i++) {
+      if (cp > font.readUInt16BE(map + 14 + i * 2)) continue;
+      const start = font.readUInt16BE(map + 16 + segments * 2 + i * 2);
+      if (cp < start) return 0;
+      const delta = font.readInt16BE(map + 16 + segments * 4 + i * 2), rangeAt = map + 16 + segments * 6 + i * 2, range = font.readUInt16BE(rangeAt);
+      const glyph = range ? font.readUInt16BE(rangeAt + range + (cp - start) * 2) : cp;
+      return glyph || !range ? (glyph + delta) & 0xffff : 0;
+    }
+    return 0;
+  };
+  const lastMetric = font.readUInt16BE(hhea + 34) - 1;
+  const height = font.readInt16BE(hhea + 4) - font.readInt16BE(hhea + 6);
+  return Array.from({ length: count }, (_, cp) => font.readUInt16BE(hmtx + Math.min(glyphOf(cp), lastMetric) * 4) / height);
+}
+
+// The scales 12 (TTF) and 32/3 (msdf) reproduce the widths measured with the kit jui70-km-2 on 1.26.70.3.
+const fontDir = path.join(path.dirname(path.dirname(archive)), 'font');
+const ten = trueTypeAdvances(fs.readFileSync(path.join(fontDir, 'minecraft-ten.ttf')), 128).map((v) => round(v * 12));
+const smoothDir = path.join(fontDir, 'smooth');
+const smoothPage = (id) => fs.readFileSync(path.join(smoothDir, `smooth_${id}.fontdata`));
+const smoothRemapping = fs.readFileSync(path.join(smoothDir, 'remapping.dat'));
+const smoothAdvance = (cp) => {
+  let to = cp;
+  for (let i = 0; i < smoothRemapping.length; i += 4) if (smoothRemapping.readUInt16LE(i) === cp) { to = smoothRemapping.readUInt16LE(i + 2); break; }
+  return round(smoothPage((to >> 8).toString(16).toUpperCase().padStart(2, '0')).readFloatLE(4 + (to & 255) * 4) * 32 / 3);
+};
+const smooth = { latin: Array.from({ length: 256 }, (_, cp) => smoothAdvance(cp)), hangul: smoothAdvance(0xac00), wide: smoothAdvance(0x6f22) };
 
 const pages = {};
 for (const [name, buf] of Object.entries(files)) {
@@ -103,5 +145,5 @@ for (const [name, buf] of Object.entries(files)) {
 }
 
 const dest = path.join(here, '../data/font-metrics.json');
-fs.writeFileSync(dest, JSON.stringify({ source: 'font.brarchive (default8.png, glyph_XX.png)', asciiCell, asciiRight, pages }));
-console.log(`ascii cell ${asciiCell}px, unicode pages ${Object.keys(pages).length} → ${dest}`);
+fs.writeFileSync(dest, JSON.stringify({ source: 'font.brarchive (default8.png, ascii_sga.png, glyph_XX.png), font/minecraft-ten.ttf, font/smooth', asciiRight, runeRight, ten, smooth, pages }));
+console.log(`unicode pages ${Object.keys(pages).length}, written to ${dest}`);

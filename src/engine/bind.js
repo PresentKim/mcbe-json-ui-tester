@@ -1,10 +1,11 @@
 // Binding stage: property bags, factories and collections, global/collection/view bindings,
 // binding_condition over ticks. Rules: BND-*, COL-*, CN-31..CN-46, NB-04..NB-09.
 
-import { evaluate, fromJson, toJson, truthy, lintExpression, tokenize } from './expr.js';
+import { evaluate, fromJson, toJson, truthy, lintExpression, propertyNames } from './expr.js';
 import { instantiate, Scope, scopeVar, pathOf } from './resolve.js';
 import { splitKey, qualify } from './catalog.js';
 import { localize } from './lang.js';
+import { parseSize, resolveTerms } from './size.js';
 import { AnimRuntime } from './anim.js';
 import { findByName, scrollToEdge } from './layout.js';
 import { t } from '../i18n.js';
@@ -14,21 +15,9 @@ const ANIM_EFF = ['alpha', 'clip_ratio', 'color', 'uv', 'uv_size'];
 
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 
-function expressionProps(expr, variable) {
-  const names = new Set();
-  for (const t of tokenize(expr)) {
-    if (t.t === 'prop') names.add(t.v);
-    else if (t.t === 'var') {
-      const v = variable(t.v);
-      if (v?.k === 'str' && v.v.length > 1 && v.v.startsWith('#')) names.add(v.v);
-    }
-  }
-  return [...names];
-}
 const CONDITIONS = ['none', 'once', 'always', 'always_when_visible', 'visible', 'visibility_changed'];
 const TYPES = ['global', 'collection', 'collection_details', 'view', 'none'];
 const COLLECTION_TYPES = ['stack_panel', 'grid', 'collection_panel'];
-const NO_INDEX_TYPES = ['label', 'image'];
 const FORM_BUTTON_EXPR = /^\(.*#form_button_(contents|length)(?![\w.:])/;
 const INPUT_TYPES = new Set(['button', 'dropdown', 'edit_box', 'input_panel', 'screen', 'scrollbar_box', 'scroll_track', 'scroll_view', 'selection_wheel', 'slider', 'slider_box', 'toggle', 'image_cycler', 'label_cycler', 'tooltip_trigger']);
 const MAPPING_TYPES = ['global', 'double_pressed', 'pressed', 'focused'];
@@ -212,7 +201,6 @@ export class Session {
     }
     if (p.collection_index === undefined || node.fromFactory) return;
     if (!this.isCollectionParent(node.parent)) this.diag(node, 'warn', t('Unknown property [collection_index]: it is read only on direct children of a stack_panel with collection_name [COL-38, COL-50]'));
-    else if (this.opts.measured && NO_INDEX_TYPES.includes(p.type)) this.diag(node, p.type === 'image' ? 'error' : 'warn', t(p.type === 'image' ? 'collection_index on {type} is rejected. Wrap it in a panel and give it to the panel reference [COL-02]' : 'collection_index on {type} is ignored. Wrap it in a panel and give it to the panel reference [COL-02]', { type: p.type }));
   }
 
   prepareBags() {
@@ -282,18 +270,18 @@ export class Session {
   isCollectionParent(node) {
     return node && COLLECTION_TYPES.includes(node.props.type) && typeof node.props.collection_name === 'string' && node.props.collection_name !== '';
   }
-  collectionItem(node) {
+  collectionItem(node, cname) {
     // a control is a collection item only as a direct child of a collection parent (COL-44, NB-07)
     for (let n = node; n; n = n.parent) {
-      if (n.parent && this.isCollectionParent(n.parent) && !n.props.ignoreCollectionItem) {
-        const idx = n.factoryIndex ?? (Number.isInteger(n.props.collection_index) && !(this.opts.measured && NO_INDEX_TYPES.includes(n.props.type)) ? n.props.collection_index : -1);
+      if (n.parent && this.isCollectionParent(n.parent) && (cname === undefined || n.parent.props.collection_name === cname) && n.props.ignoreCollectionItem !== true) {
+        const idx = n.factoryIndex ?? (Number.isInteger(n.props.collection_index) ? n.props.collection_index : -1);
         return { index: idx, collection: n.parent.props.collection_name, item: n };
       }
     }
     return null;
   }
   collectionValue(node, cname, key) {
-    const ci = this.collectionItem(node);
+    const ci = this.collectionItem(node, cname);
     const idx = ci ? ci.index : 0; // outside a collection item, index 0 (COL-05)
     if (idx < 0) return undefined;
     const list = this.host.collections?.[cname];
@@ -307,7 +295,7 @@ export class Session {
   factoryInfo(node) {
     const p = node.props;
     if (p.type === 'factory' && (p.control_name || p.control_ids)) {
-      return { name: node.name, control_name: p.control_name, control_ids: p.control_ids, max: p.max_children_size, vars: p.factory_variables, insert: p.insert_location };
+      return { name: node.name, direct: true, control_name: p.control_name, control_ids: p.control_ids, max: p.max_children_size, vars: p.factory_variables, insert: p.insert_location };
     }
     if (isObj(p.factory)) {
       const f = p.factory;
@@ -317,21 +305,23 @@ export class Session {
     return null;
   }
 
+  hostRequest(node, info) {
+    return this.host.factories?.[info.name] ?? this.host.factories?.[node.name];
+  }
+
   wantedRoles(node, info) {
     const bound = node.bag.get('#collection_length');
     const cname = node.props.collection_name;
-    const hostF = this.host.factories?.[info.name];
+    const hostF = this.hostRequest(node, info);
     let roles;
     const blocked = this.opts.measured && this.blockedLength(node);
     if (blocked) {
       this.diagOnce(node, 'warn', blocked);
       roles = [];
-    } else if (bound && bound.k !== 'null') {
+    } else if (bound) {
       if (bound.k === 'json' && Array.isArray(bound.v)) roles = bound.v.map(String);
-      else if (bound.k === 'int' || bound.k === 'bool') {
-        const n = bound.k === 'bool' ? (bound.v ? 1 : 0) : bound.v;
-        roles = Array.from({ length: Math.max(0, n) }, () => null);
-      } else roles = [];
+      else if (bound.k === 'int' && bound.v !== -1) roles = Array.from({ length: Math.max(0, bound.v) }, () => '');
+      else roles = [''];
     } else if (this.opts.measured && this.declaresLength(node)) {
       // the length binding has not run yet (e.g. binding_condition "visible" on a hidden layout):
       // in game such a layout made no buttons (BND-32); CN-44 would fall back to the collection
@@ -339,10 +329,9 @@ export class Session {
     } else if (hostF) {
       roles = hostF.roles.slice();
     } else if (cname && this.host.collections?.[cname]) {
-      roles = this.host.collections[cname].map((it) => it.role ?? null);
+      roles = this.host.collections[cname].map((it) => it.role ?? '');
     } else roles = [];
-    const max = Number.isInteger(info.max) && info.max > 0 ? info.max : Infinity;
-    return roles.slice(0, max);
+    return roles;
   }
 
   bindingsTo(node, target) {
@@ -377,24 +366,27 @@ export class Session {
       const info = this.factoryInfo(node);
       if (info) {
         const roles = this.wantedRoles(node, info);
-        const key = JSON.stringify(roles) + JSON.stringify(this.host.factories?.[info.name]?.vars || {});
+        if (node.bag.has('#collection_length')) node.bag.set('#collection_number_size', fromJson(roles.length));
+        const request = this.hostRequest(node, info);
+        const key = JSON.stringify(roles) + JSON.stringify(request?.vars || {});
         if (node.factoryKey !== key) {
           node.factoryKey = key;
-          node.children = node.children.filter((c) => !c.fromFactory);
-          const made = [];
-          roles.forEach((role, i) => {
-            let tmpl = null;
-            if (info.control_name) tmpl = info.control_name;
-            else if (isObj(info.control_ids)) {
-              tmpl = role !== null ? info.control_ids[role] : Object.values(info.control_ids)[0];
-              if (role !== null && !tmpl) return; // roles the factory does not know make nothing (COL-27)
-            }
-            if (!tmpl) return;
-            let { name, base } = splitKey(tmpl.startsWith('@') ? tmpl : tmpl.includes('@') ? tmpl : '@' + tmpl);
-            // a control_name cell takes the template definition's name: the 1.26.70.3 log names SkyGear's cells 'match_move'
-            if (!name) name = role || (info.control_name && base ? defName(base) : node.name + '_item');
+          const requested = !!request && !node.bag.has('#collection_length');
+          const container = requested && info.direct && node.parent ? node.parent : node;
+          container.children = container.children.filter((c) => c.factoryOwner !== node && (container !== node || !info.control_name));
+          const front = info.insert === 'front';
+          const max = Number.isInteger(info.max) && info.max > 0 ? info.max : Infinity;
+          const declaredChildren = requested ? [] : node.children.filter((c) => !c.ignored);
+          const declared = declaredChildren.length;
+          let nextIndex = declared ? (declaredChildren.at(-1).props.collection_index ?? -1) + 1 : 0;
+          roles.slice(declared).forEach((role) => {
+            const i = nextIndex++;
+            const tmpl = info.control_name || (isObj(info.control_ids) ? info.control_ids[role] : null);
+            if (typeof tmpl !== 'string') return;
+            let { name, base } = splitKey(tmpl.includes('@') ? tmpl : '@' + tmpl);
+            name = request?.name || role || name || (base ? defName(base) : `${node.name}_item`);
             const scope = new Scope(node.scope, `factory:${info.name}`);
-            for (const [k, v] of Object.entries(this.host.factories?.[info.name]?.vars || {})) scope.declare(k, v);
+            for (const [k, v] of Object.entries(request?.vars || {})) scope.declare(k, v);
             if (Array.isArray(info.vars)) for (const v of info.vars) {
               if (typeof v !== 'string') { this.diag(node, 'error', 'JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.'); continue; }
               const val = node.scope.lookup(v);
@@ -402,19 +394,20 @@ export class Session {
               else scope.declare(v, val);
             }
             const env = { diags: [], ns: node.ns };
-            const child = instantiate(this.cat, qualify(base, node.ns), name, {}, scope, node, env);
+            const child = instantiate(this.cat, qualify(base, node.ns), name, {}, scope, container, env);
             child.fromFactory = true;
+            child.factoryOwner = node;
             child.cellSeq = this.cellSeq = (this.cellSeq || 0) + 1;
             if (base && defName(base) !== name) child.defName = defName(base);
             child.factoryIndex = i;
             child.madeBy = 'factory';
-            child.madeByHost = !!this.host.factories?.[info.name];
-            const cb = this.host.factories?.[info.name]?.bag;
-            if (cb) child.creationBag = cb;
+            child.madeByHost = !!request;
+            if (request?.bag) child.creationBag = request.bag;
             for (const d of env.diags) (node.bindDiags ||= []).push(d);
-            made.push(child);
+            if (front) container.children.unshift(child);
+            else container.children.push(child);
+            while (container.children.length > max) front ? container.children.pop() : container.children.shift();
           });
-          node.children = info.insert === 'front' ? [...made, ...node.children] : [...node.children, ...made];
           changed = true;
         }
       }
@@ -423,6 +416,16 @@ export class Session {
     };
     visit(this.tree);
     return changed;
+  }
+
+  filledLength(node) {
+    const ax = { horizontal: 0, vertical: 1 }[node.props.grid_fill_direction];
+    if (ax === undefined) return undefined;
+    const { name, base } = splitKey(node.props.grid_item_template);
+    const cell = this.cat.defs.get(qualify(base || name, node.ns))?.props.size?.[ax];
+    const pixels = (size) => { const spec = parseSize(size); return spec.kind === 'terms' && spec.terms.every((term) => term.unit === 'px') ? resolveTerms(spec, {}) : undefined; };
+    const own = node.rect ? [node.rect.w, node.rect.h][ax] : pixels(node.props.size?.[ax]);
+    return own === undefined || !pixels(cell) ? undefined : Math.max(1, Math.floor(own / pixels(cell)));
   }
 
   expandGrid(node) {
@@ -441,12 +444,9 @@ export class Session {
     const max = maxBound && (maxBound.k === 'int' || maxBound.k === 'num') ? Math.trunc(maxBound.v) : jsonInt(p.maximum_grid_items, measured ? 0 : undefined);
     let count;
     if (measured) {
-      // The client counts cells from maximum_grid_items when the grid rescales, and from the dimensions otherwise; an
-      // integer #grid_number_size in the property bag replaces either (NB-322). Nothing else sets the count.
-      count = p.grid_rescaling_type === 'horizontal' || p.grid_rescaling_type === 'vertical' ? max : dims[0] * dims[1];
-      const gns = node.bag.get('#grid_number_size');
-      if (gns && gns.k === 'int') count = gns.v;
+      count = p.grid_rescaling_type === 'horizontal' || p.grid_rescaling_type === 'vertical' ? max : this.filledLength(node) ?? dims[0] * dims[1];
       count = Math.max(0, count | 0);
+      node.bag.set('#grid_number_size', fromJson(count));
     } else {
       if (max !== undefined) count = max;
       else if (dims) count = dims[0] * dims[1];
@@ -465,8 +465,6 @@ export class Session {
     const ref = qualify(base || name, node.ns);
     // every cell keeps the template definition's name; the client copies the template and never renames it (NB-126)
     const cellName = name || defName(base);
-    // A template that resolves replaces the controls declared on the grid; one that does not leaves them and makes no
-    // cells (NB-324).
     const probe = { diags: [], ns: node.ns };
     instantiate(this.cat, ref, cellName, {}, node.scope, node, probe);
     const resolves = !probe.diags.some((d) => /^UI control reference not found|\[NB-206\]/.test(d.msg));
@@ -475,8 +473,10 @@ export class Session {
       node.children = node.children.filter((c) => !c.fromFactory);
       return true;
     }
-    node.children = measured ? [] : node.children.filter((c) => !c.fromFactory);
-    for (let i = 0; i < count; i++) {
+    node.children = node.children.filter((c) => !c.fromFactory);
+    const declared = measured ? node.children.filter((c) => !c.ignored) : [];
+    declared.forEach((c, i) => { c.factoryIndex = i; });
+    for (let i = declared.length; i < count; i++) {
       const env = { diags: [], ns: node.ns };
       const child = instantiate(this.cat, ref, cellName, {}, node.scope, node, env);
       child.fromFactory = true;
@@ -518,11 +518,25 @@ export class Session {
     // view bindings run until nothing changes (CN-36). The client passes a changed value on to the bindings that read
     // it, and past 19 steps it stops passing it and logs a loop, cycle or not (NB-150).
     let rounds = 0, last = [];
+    const settled = views.filter((v) => this.readsItsOwnLastResult(v));
+    const pending = views.filter((v) => !settled.includes(v));
     for (; rounds < 19; rounds++) {
-      last = views.filter((v) => this.bindView(v.node, v.b));
+      last = pending.filter((v) => this.bindView(v.node, v.b));
       if (!last.length) break;
     }
+    for (const v of pending) if (this.isSelfReference(v)) v.node.bindState.set(`self${v.i}`, v.node.bag.get(v.b.target_property_name));
     if (rounds === 19) for (const v of last) this.diag(v.node, 'error', `JSON UI binding loop detected: View bindings on property '${v.b.target_property_name}' form a cycle`);
+  }
+
+  isSelfReference({ node, b }) {
+    if (b.source_control_name || typeof b.source_property_name !== 'string') return false;
+    const names = propertyNames(b.source_property_name, this.varFn(node));
+    return names.length === 1 && names[0] === b.target_property_name;
+  }
+
+  readsItsOwnLastResult(view) {
+    const made = view.node.bindState.get(`self${view.i}`);
+    return made !== undefined && this.isSelfReference(view) && made === view.node.bag.get(view.b.target_property_name);
   }
 
   // Parse-time checks of a view binding, in the client's order. Each is logged and the binding is still kept (NB-145).
@@ -558,7 +572,7 @@ export class Session {
       case 'visible': case 'always_when_visible': return visible;
       case 'visibility_changed': {
         const last = st.get(k + 'v');
-        const ok = last === undefined || last !== visible;
+        const ok = (last ?? false) !== visible;
         if (ok) st.set(k + 'v', visible);
         return ok;
       }
@@ -588,12 +602,12 @@ export class Session {
   bindDirect(node, b, type) {
     if (type === 'collection_details') {
       const cname = b.binding_collection_name;
-      const ci = this.collectionItem(node);
       node.details = node.details || new Set();
-      if (cname) node.details.add(cname);
-      if (ci) {
-        this.write(node, '#collection_index', fromJson(ci.index));
-        this.write(node, '#collection_name', fromJson(ci.collection));
+      if (typeof cname === 'string' && cname) {
+        const prefix = typeof b.binding_collection_prefix === 'string' && b.binding_collection_prefix ? `${b.binding_collection_prefix}_` : '';
+        node.details.add(cname);
+        this.write(node, `#${prefix}collection_index`, fromJson(this.collectionItem(node, cname)?.index ?? 0));
+        this.write(node, `#${prefix}collection_name`, fromJson(cname));
       }
       return;
     }
@@ -610,7 +624,7 @@ export class Session {
         // vanilla 1.26.70.3 writes (not #is_selected_slot) this way in 1,218 inventory cells without trouble, so only the
         // measured case, a server form button cell, is warned
         if (this.opts.measured && cname === 'form_buttons') this.diagOnce(node, 'warn', t("An expression in the binding_name of a collection binding: {name}. In a server form button cell, ('%.12s' * #form_button_text) written like this froze the Windows 1.26.65 client (which expression was not isolated). Take the value with the collection binding and compute it in a later view binding [BND-37]", { name }));
-        this.writeExpression(node, src, override, read);
+        this.writeExpression(node, src, override, type, read);
         return;
       }
       const raw = read(name);
@@ -618,7 +632,7 @@ export class Session {
       return;
     }
     if (src.expr) {
-      this.writeExpression(node, src, override, (n) => this.globalValue(n));
+      this.writeExpression(node, src, override, type, (n) => this.globalValue(n));
       return;
     }
     const v = this.globalValue(name);
@@ -642,7 +656,7 @@ export class Session {
       }
       if (name.startsWith('#')) return { name };
       if (!name.startsWith('(')) return null;
-      const names = expressionProps(name, variable);
+      const names = propertyNames(name, variable);
       if (names.length) return { expr: name, names };
       const r = evaluate(name, { variable, opts: this.opts });
       if (r.value.k !== 'str') return null;
@@ -651,11 +665,16 @@ export class Session {
     return null;
   }
 
-  writeExpression(node, src, override, read) {
+  // A view that reads the target of an expression binding gets the controller's answer, not the result (BND-26).
+  writeExpression(node, src, override, type, read) {
     const r = evaluate(src.expr, { prop: read, variable: this.varFn(node), opts: this.opts });
     this.reportHazards(node, src.expr, r);
     if (r.error) { this.diag(node, 'error', t('Expression binding failed: {expr}', { expr: src.expr })); return; }
-    if (override) { this.write(node, override, r.value); return; }
+    if (override) {
+      this.write(node, override, r.value);
+      if (this.opts.measured && type === 'global') (node.rawAnswers ||= new Map()).set(override, src.names.map(read).findLast((v) => v !== undefined));
+      return;
+    }
     for (const n of src.names) {
       const v = read(n);
       if (v !== undefined) this.write(node, n, v);
@@ -809,12 +828,13 @@ export class Session {
     }
     const named = !!b.source_control_name;
     const prop = (n) => {
-      const v = source.bag?.get(n);
+      const v = source.rawAnswers?.get(n) ?? source.bag?.get(n);
       if (v !== undefined) return v;
       // the client reads a view binding only from the source control's property bag (NB-149); CN-36 also read the screen controller
       return named || this.opts.measured ? undefined : this.globalValue(n);
     };
     let r;
+    if (this.opts.measured && !propertyNames(src, this.varFn(node)).some((n) => prop(n) !== undefined)) return false;
     if (/^#[^\s()]+$/.test(src)) r = { value: prop(src) ?? fromJson(null), error: null };
     else {
       r = evaluate(src, { prop, variable: this.varFn(node), opts: this.opts });
@@ -825,6 +845,7 @@ export class Session {
       if (!node.reportedExpr) { this.diag(node, 'error', `JSON UI parse failure: Invalid expression. ${src}${hints.length ? ' — ' + hints.join(' / ') : ''}`); node.reportedExpr = true; }
       return false;
     }
+    node.rawAnswers?.delete(tgt);
     return this.write(node, tgt, r.value);
   }
 
@@ -859,6 +880,7 @@ export class Session {
       if (typeof eff.visible !== 'boolean') eff.visible = jsonBool(eff.visible, true);
       eff.enabled = pick('#enabled', 'enabled', 'bool');
       if (typeof eff.enabled !== 'boolean') eff.enabled = jsonBool(eff.enabled, true);
+      if (node.props.type === 'label') eff.fontType = pick('#font_type', 'font_type', 'str');
       const onlyBound = (k) => !this.opts.measured || node.boundKeys?.has(k);
       eff.alpha = (onlyBound('#alpha') ? pick('#alpha', 'alpha', 'num') : this.literalProp(node, 'alpha')) ?? 1;
       if (this.opts.measured && node.boundKeys?.has('#alpha')) eff.alpha = eff.alpha >= 1 ? 1 : eff.alpha <= 0 ? 0 : eff.alpha; // C-45 note in inspector
@@ -934,6 +956,7 @@ export class Session {
       return toJson(b);
     }
     if (typeof v === 'string' && v.startsWith('##')) return v.slice(1);
+    if (prop === 'text' && typeof v !== 'string') return isObj(v) && v.__string === true && v.__rawtext === true && typeof v.value === 'string' ? v.value : '';
     return v;
   }
 
