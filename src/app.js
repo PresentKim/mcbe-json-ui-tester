@@ -291,14 +291,12 @@ function textureLookup(path) {
 }
 
 // ---------- font metrics ----------
-// The game in a Korean UI draws ASCII from the unicode font too (glyph_00), so text in it is
-// narrower than in English.
 let fontMetrics = null, fontMeasure = null;
 const textureSize = (path) => { const info = path ? textureLookup(path) : null; return info?.w ? [info.w, info.h] : null; };
 const layoutOpts = () => (fontMeasure ? { measure: fontMeasure, textureSize } : { textureSize });
 function setFont() {
   if (!fontMetrics) return;
-  fontMeasure = createMeasure(fontMetrics, { unicodeAscii: $('language').value !== 'en_US' });
+  fontMeasure = createMeasure(fontMetrics);
   if (state.tree) { layoutTree(state.tree, screenSize(), layoutOpts()); renderAll(); }
 }
 fetch('./data/font-metrics.json').then((r) => (r.ok ? r.json() : null)).then((m) => { fontMetrics = m; setFont(); }).catch(() => {});
@@ -815,7 +813,7 @@ function runExpr() {
   let bag = {}, vars = {};
   try { bag = JSON.parse($('exprBag').value || '{}'); vars = JSON.parse($('exprVars').value || '{}'); } catch (e) { out.textContent = t('JSON error: {msg}', { msg: e.message }); return; }
   const src = $('exprInput').value;
-  const r = evaluate(src, { prop: (n) => (n in bag ? fromJson(bag[n]) : undefined), variable: (n) => (n in vars ? fromJson(vars[n]) : undefined), opts: opts().measured ? { literalNoTruncate: true } : {} });
+  const r = evaluate(src, { prop: (n) => (n in bag ? fromJson(bag[n]) : undefined), variable: (n) => (n in vars ? fromJson(vars[n]) : undefined) });
   out.textContent = r.error ? `Json(Null) — ${r.error}` : show(r.value);
   const hints = lintExpression(src);
   if (r.hazards.has('EXP-49')) hints.push(t('Dividing a string by a number freezes the Windows 1.26.65 client. Use `(#v - 0)` first [EXP-49]'));

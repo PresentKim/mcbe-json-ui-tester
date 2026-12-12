@@ -1,34 +1,49 @@
 // Text measurement with the game's bitmap font advances (data/font-metrics.json, built from the
 // client's font.brarchive by tools/build-font-metrics.mjs).
 // ASCII (default8.png): advance = last opaque column + 2; a space is 4.
-// Other characters (glyph_XX.png, 16 px cells drawn at half size): advance = (right + 1 - left) / 2 + 1.
+// Other characters (glyph_XX.png, 16 px cells drawn at half size) follow the width table of NB-541.
 // A line is 10 + line_padding px tall at scale 1. A line's width is ceil(sum of advances x scale)
 // (client 0x140e6ba60). Lines break at spaces; a word wider than the line breaks by character.
 // Lines past maxHeight are dropped and the last kept line ends in "..." (client 0x146c06f90).
-// With unicodeAscii (the game in Korean, measured 2026-10-23) a text that has any character outside
-// ASCII takes the advance of its ASCII from glyph_00 too ("/menu" in a Korean sentence is 20 px wide,
-// not 30), while a text of ASCII only keeps default8 (an invite code "QHJUJB" at scale 0.7 is 24.75 px,
-// as default8 gives).
+// One character outside the ASCII font makes the whole text take its advances from the glyph pages,
+// its ASCII included (NB-527).
 
-export function createMeasure(metrics, { unicodeAscii = false } = {}) {
+const inRanges = (ranges) => (cp) => ranges.some(([from, to]) => cp >= from && cp <= to);
+const isHan = inRanges([[0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xf900, 0xfaff]]);
+const isWide = inRanges([[0x2e80, 0x303e], [0x3041, 0x4dbf], [0x4e00, 0x9fff], [0xf900, 0xfaff], [0xfe10, 0xfe19], [0xfe30, 0xfe6f], [0xff01, 0xff60], [0xffe0, 0xffe6]]);
+const isHangulSyllable = inRanges([[0xac00, 0xd7af]]);
+const isFixedWidth = inRanges([[0x1100, 0x11ff], [0x3000, 0x30ff], [0x3100, 0x318f], [0x31a0, 0x31bf], [0x3200, 0x9fff], [0xa960, 0xa97f], [0xd7b0, 0xd7ff], [0xf900, 0xfaff], [0xff01, 0xff5e]]);
+const inkWidth = (span) => (span & 15) + 1 - (span >> 4);
+
+function mostCommonInkWidth(page = []) {
+  const counts = new Map();
+  for (const span of page) if (span) counts.set(inkWidth(span), (counts.get(inkWidth(span)) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+}
+
+export function createMeasure(metrics) {
   const pages = {};
   for (const [k, v] of Object.entries(metrics.pages || {})) pages[k] = decode(v);
+  const hanWidth = (mostCommonInkWidth(pages['4E']) + 1) / 2;
   const advance = (ch, unicode) => {
     if (ch === ' ') return 4;
-    const cp = ch.codePointAt(0);
+    const cp = ch.codePointAt(0) > 0xffff ? 0xfffd : ch.codePointAt(0);
     if (cp < 128 && !unicode) {
       const r = metrics.asciiRight[cp];
       return r < 0 ? 0 : r + 2;
     }
     const page = pages[(cp >> 8).toString(16).toUpperCase().padStart(2, '0')];
-    if (!page || cp > 0xffff) return 9;
-    const s = page[cp & 255];
-    if (!s) return 4;
-    return ((s & 15) + 1 - (s >> 4)) / 2 + 1;
+    if (!page) return 9;
+    const span = page[cp & 255];
+    if (!span && cp !== 0x3000) return 4;
+    if (isWide(cp)) return Math.max(isHan(cp) ? hanWidth : 0, 6.5, span ? (inkWidth(span) + 1) / 2 : 0);
+    if (isHangulSyllable(cp)) return 7;
+    if (isFixedWidth(cp)) return 9;
+    return inkWidth(span) / 2 + 1;
   };
   return (text, scale = 1, maxWidth = Infinity, opts = {}) => {
     const t = String(text ?? '');
-    const unicode = unicodeAscii && /[^\x00-\x7f]/.test(t.replace(/§./g, ''));
+    const unicode = /[^\x00-\x7f\xa0-\xff-]/.test(t.replace(/§./g, ''));
     return layoutText(t, scale, maxWidth, (ch) => advance(ch, unicode), opts);
   };
 }

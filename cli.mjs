@@ -64,7 +64,7 @@ for (const dir of [opt('vanilla'), ...all('pack')].filter(Boolean)) {
   if (fs.existsSync(file)) parseLang(fs.readFileSync(file, 'utf8'), lang);
 }
 const fontMetrics = JSON.parse(fs.readFileSync(new URL('./data/font-metrics.json', import.meta.url), 'utf8'));
-const measure = createMeasure(fontMetrics, { unicodeAscii: language !== 'en_US' });
+const measure = createMeasure(fontMetrics);
 
 // Builds the screen from these packs and returns what the tester found.
 const analyze = (packList) => analyzeScreen({ packs: packList, root, host, platform: opt('platform', 'desktop'), measured, lang, measure, screen: { w: Number(opt('w', 427)), h: Number(opt('h', 240)) } });

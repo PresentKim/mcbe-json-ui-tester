@@ -52,9 +52,9 @@ test('inherit_max_sibling_width takes the widest visible sibling', () => {
 });
 
 test('a default grid is dimensions times the template size', () => {
-  const n = lay({ r: { type: 'panel', controls: [
-    { g: { type: 'grid', grid_dimensions: [3, 2], controls: [{ a: box([10, 10]) }, { b: box([10, 10]) }] } },
-    { h: { type: 'grid', grid_dimensions: [3, 2], size: ['50%c', 7], controls: [{ c: box([10, 10]) }] } },
+  const n = lay({ cell: box([10, 10]), r: { type: 'panel', controls: [
+    { g: { type: 'grid', grid_dimensions: [3, 2], grid_item_template: 'n.cell' } },
+    { h: { type: 'grid', grid_dimensions: [3, 2], size: ['50%c', 7], grid_item_template: 'n.cell' } },
   ] } });
   assert.deepEqual([n.g.rect.w, n.g.rect.h], [30, 20]);
   assert.deepEqual([n.h.rect.w, n.h.rect.h], [15, 7]);

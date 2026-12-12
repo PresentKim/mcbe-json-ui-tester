@@ -9,13 +9,13 @@ import { t } from '../i18n.js';
 
 const NO_HOST = { globals: {}, collections: {}, factories: {} };
 
-export function analyzeScreen({ packs, root, host = NO_HOST, platform = 'desktop', measured = true, lang = null, measure, screen = { w: 427, h: 240 }, runs = 1 }) {
+export function analyzeScreen({ packs, root, host = NO_HOST, platform = 'desktop', measured = true, lang = null, measure, screen = { w: 427, h: 240 }, earlierHosts = [] }) {
   const cat = buildCatalog(packs, { measured });
   if (!cat.defs.has(root)) return { cat, findings: cat.diags.filter((d) => d.level !== 'info'), count: 0, texts: [], missing: true };
   const { tree, diags } = buildTree(cat, root, { platform: PLATFORMS[platform] || platform, hostVars: { ...(SCREEN_VARS[root] || {}), ...(host.hostVars || {}) } });
   const s = new Session(cat, tree, { measured, lang: lang && lang.size ? lang : null });
-  for (let i = 0; i < runs; i++) s.run(host);
-  const laid = layoutTree(tree, screen, { measure });
+  let laid;
+  for (const given of [...earlierHosts, host]) { s.run(given); laid = layoutTree(tree, screen, { measure }); }
   const findings = [...cat.diags.filter((d) => d.level !== 'info'), ...diags];
   let count = 0;
   walk(tree, (n) => { count++; for (const d of n.bindDiags || []) findings.push({ ...d, where: d.where || pathOf(n) }); });

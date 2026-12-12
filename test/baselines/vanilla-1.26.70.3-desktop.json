@@ -95,9 +95,6 @@
    "error Type not specified (…) for control: text_edit": 1,
    "error UI control reference not found: '…'": 1
   },
-  "start.start_screen": {
-   "warn Variable expression failed: (not $store_disabled and not (…)))": 1
-  },
   "structure_editor.structure_editor_screen": {
    "info The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is us": 8
   },

@@ -109,16 +109,17 @@ export function serverFormHost(form) {
   };
 }
 
-// hud: { title, subtitle, actionbar }
+// hud: { title, subtitle, actionbar, sidebar, chat: [line] }
 export function hudHost(h) {
   const factories = {};
   if (h.title) factories.hud_title_text_factory = { roles: ['hud_title_text'], vars: { $title_text: h.title, $subtitle_text: h.subtitle ?? '' } };
-  if (h.actionbar) factories.hud_actionbar_text_factory = { roles: ['hud_actionbar_text'], vars: { $actionbar_text: h.actionbar } };
+  if (h.actionbar) factories.hud_actionbar_text_factory = { roles: ['hud_actionbar_text'], vars: { $actionbar_text: { __string: true, __rawtext: true, value: h.actionbar } } };
+  if (h.chat?.length) factories.chat_item_factory = { name: 'chat_grid_item', roles: h.chat.map(() => 'chat_item'), vars: {} };
   return {
     globals: {
       '#hud_title_text_string': h.title ?? '', '#hud_subtitle_text_string': h.subtitle ?? '',
-      '#hud_visible': true, '#hud_visible_centered': true, '#hotbar_visible': true, '#chat_visible': true,
-      '#player_position_text': h.coords ?? '',
+      '#hud_visible': true, '#hud_visible_centered': true, '#hotbar_visible': true, '#chat_visible': true, '#is_spectator_mode': false,
+      '#player_position_text': h.coords ?? '', '#objective_sidebar_name': h.sidebar ?? '',
     },
     collections: {},
     factories,

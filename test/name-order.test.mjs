@@ -85,10 +85,10 @@ test('a factory template looks its sources up while the screen is still being ma
 test('a factory template finds what is made before it, its owner\'s controls included, and a grid template does not (NB-106)', () => {
   const defs = { cell: reader('mine'), gcell: reader('gmine'), r: { type: 'panel', controls: [
     { before: src('b') },
-    { moves: { type: 'collection_panel', collection_name: 'items', factory: { name: 'f', control_name: 'n.cell' }, controls: [{ mine: src('m') }] } },
-    { g: { type: 'grid', grid_dimensions: [1, 1], grid_item_template: 'n.gcell', controls: [{ gmine: src('g') }] } },
+    { moves: { type: 'collection_panel', collection_name: 'items', factory: { name: 'f', control_ids: { button: 'n.cell' } }, controls: [{ mine: src('m') }] } },
+    { g: { type: 'grid', grid_dimensions: [2, 1], grid_item_template: 'n.gcell', controls: [{ gmine: src('g') }] } },
   ] } };
-  const { errors } = run([pack(defs)], 'n.r', { globals: {}, collections: { items: [{}] }, factories: {} });
+  const { errors } = run([pack(defs)], 'n.r', { globals: {}, collections: { items: [{ role: 'button' }, { role: 'button' }] }, factories: {} });
   assert.ok(!errors.some((e) => /'mine'/.test(e)));
   assert.ok(errors.some((e) => /could not be resolved: 'gmine' \(referenced by control 'gcell'\)/.test(e)));
 });

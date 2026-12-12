@@ -100,7 +100,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `test/golden/`에는 실제 클라이언트에서 잰 작은 UI와 그때 나온 콘텐츠 로그가 있다. `test/golden.test.mjs`가 테스터를 그 로그와 대조하고, `node tools/golden-kit.mjs <출력 폴더>`는 모든 사례를 HUD에 띄우는 측정용 리소스팩 하나를 만든다. 아직 재지 않은 사례는 건너뛴다(`test/golden/README.md`).
 
-252건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
+`tools/kit-compare.mjs`는 배치 전체를 비교한다. 1.26.70.3 클라이언트가 jui70 시험 팩들에 대해 준 컨트롤 트리(`--runs`, `--packs`)를 읽고, 테스터에서 위치, 크기, 레이어, 보임이 다른 컨트롤을 모두 찍는다.
+
+293건이다. `node:test`로 돈다. `rules` 테스트는 테스터가 인용한 규칙 ID가 모두 가이드에 있는지, `vanilla-fidelity` 테스트는 바닐라 화면 전수 실행에서 찾은 규칙을 검사한다. `i18n` 테스트는 화면과 진단 문구마다 한국어 번역이 있는지 검사한다. 클라이언트 코드에서 읽은 규칙은 `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules`, `lang` 테스트에 있다.
 
 ## 3. 규칙 ID와 근거
 
@@ -123,7 +125,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 - **엔진 데이터는 흉내다.** 화면 컨트롤러가 주는 바인딩은 `src/engine/host.js`의 일부만 있다. 모르는 전역값은 없음(또는 `#visible` false)으로 본다. 방향키는 클라이언트 포커스 규칙으로 포커스를 옮기고 Enter는 `button.menu_ok`를 보내며, 레이어가 가장 높은 `modal` 밖의 컨트롤은 입력을 받지 않는다. 종이 인형, 게임패드 커서, `focus_magnet_enabled`, `custom` 이동 모드, 화면 스택, 소리는 흉내 내지 않는다(아이템과 `gradient_renderer`가 아닌 엔진 렌더러는 "윤곽"을 켜면 자리표시로 보인다). 스크롤은 휠로 움직이지만 휠 한 칸의 이동량은 게임에서 재지 못했다(측정 도구의 휠 입력을 게임이 받지 않았다). 스크롤 상자 길이 `올림(트랙 × 뷰포트/내용)`은 실측과 같다. 바닐라 상자 칸의 잠금 표시와 초록 강조처럼 엔진 전역값(`#using_touch` 등)에 기대는 겹침 이미지는 흉내 데이터가 없어 보일 수 있다.
 - **애니메이션**: `src/engine/anim.js`가 Windows 1.26.65.1 클라이언트 코드에서 읽은 규칙(easing 32개, `alpha`·`clip`·`color`·`uv`·`offset`·`size`·`flip_book`·`wait`, `next`와 넘친 시간, `play_event`·`reset_event`·`animation_reset_name`, `end_event`, `destroy_at_end`)으로 돌린다. 게임 안 실측은 아니다. 버튼을 누르면 `to_button_id`가 버튼 이벤트로 가고, `end_event`도 같은 화면에 다시 보낸다. 화면이 주는 `$title_fade_in_time` 같은 변수는 흉내 내지 않아 정해지지 않은 `duration`은 기본 1초다. `aseprite_flip_book`(사이드카 형식 모름), 첫 프레임 빨리 감기(`disable_anim_fast_forward`), 화면 진입·퇴장 이벤트는 없다.
 - **아이템 아이콘**: `data/item-atlas.json`(바닐라 1.26.50.4, 1,623개 중 1,538개에 텍스처)으로 숫자 ID를 아이콘에 잇는다. 텍스처가 없는 85개(새 스폰 알, 음반, 하네스 등)는 이름만 보인다. 숫자 ID는 버전과 커스텀 아이템 수에 따라 밀리므로(ANI-06) 다른 버전·서버에서는 다른 아이템이 보일 수 있다. 서버 아이템은 시나리오의 `items`로 잇는다(위 2.2). 아이콘은 렌더러 칸을 가득 채운다(22px 칸이면 22px). 블록은 게임에서 잰 카메라(45° 돌리고 30° 숙인 정사영, 정육면체 폭이 아이콘의 7/8)로 정육면체·반 블록·판유리 모양을 그린다. 서버 블록의 자체 모델(`models/**/*.geo.json`의 bone·cube·회전·면별/박스 UV·material instance)도 그린다(`src/engine/geometry.js`). 게임에서 잰 대로 모델은 경계 구의 크기에 맞춰 키워 가운데 두고(14×15×14 체는 1.12배), 정육면체 블록과 반 바퀴 돌아 보이며(모델의 north 면이 오른쪽), 서버 블록은 옆면을 어둡게 하지 않는다. 바닐라 블록의 옆면 밝기는 왼쪽 0.73, 오른쪽 0.5다(실측). 왼쪽 면이 east인지 거울에 비친 west인지는 좌우가 같은 모델밖에 없어 확인하지 못했다. 면은 깊이 순서로 그려 서로 파고드는 큐브는 틀릴 수 있다. 계단·울타리 같은 바닐라 모델, 마법 부여 반짝임, 내구도 막대는 없다.
-- **글자**: 줄바꿈과 글자 폭은 게임 글꼴의 폭표(`data/font-metrics.json`)로 잰다. 위쪽 "게임 언어"가 한국어면 한글 등 ASCII 밖 글자가 섞인 글은 ASCII도 유니코드 글꼴(`glyph_00`) 폭을 쓰고, ASCII만 있는 글은 `default8`을 쓴다(게임 실측). 영어면(기본) ASCII는 늘 `default8`이다. 글자 모양은 브라우저 글꼴이라 획이 게임보다 1px쯤 위로 올라오고, 한 글자 안에서 1px쯤 어긋날 수 있다. 라벨 글은 바닐라와 팩의 `texts/<게임 언어>.lang`으로 번역한다(`%` 토큰 규칙은 클라이언트 코드). `font_size`는 `small` 0.5, `normal` 1, `large` 2, `extra_large` 4배이고 `medium`은 `normal`이다(Windows 1.26.65.1 실측, 클라이언트 표와 같다).
+- **글자**: 줄바꿈과 글자 폭은 게임 글꼴의 폭표(`data/font-metrics.json`)로 잰다. 한글처럼 글리프 페이지 글꼴을 쓰는 글자가 하나라도 섞인 글은 ASCII도 유니코드 글꼴(`glyph_00`) 폭을 쓰고, ASCII만 있는 글은 `default8`을 쓴다. 게임 언어와는 관계없다(클라이언트 코드와 게임 실측). 글자 모양은 브라우저 글꼴이라 획이 게임보다 1px쯤 위로 올라오고, 한 글자 안에서 1px쯤 어긋날 수 있다. 라벨 글은 바닐라와 팩의 `texts/<게임 언어>.lang`으로 번역한다(`%` 토큰 규칙은 클라이언트 코드). `font_size`는 `small` 0.5, `normal` 1, `large` 2, `extra_large` 4배이고 `medium`은 `normal`이다(Windows 1.26.65.1 실측, 클라이언트 표와 같다).
 - **텍스처**: PNG·JPG만 그린다. 클라이언트는 `.tga`를 먼저 찾으므로 TGA만 있으면 그리지 않고, 옆에 PNG·JPG가 있으면 그것을 대신 그린다. 화면은 캔버스 하나에 그린다. 틴트는 텍스처에 색을 곱하는 것이라 게임 색과 조금 다를 수 있다. `grayscale`은 브라우저의 휘도 계산을 쓴다.
 - **크래시와 멈춤은 흉내 내지 않는다.** 문자열을 숫자로 나누는 식(EXP-49, Windows 1.26.65 멈춤), 컬렉션 바인딩의 `binding_name`에 쓴 식(BND-37, 멈춤), 크기 바인딩에 숫자가 아닌 값(크래시라는 커뮤니티 보고)은 진단으로만 알리고 값은 계속 계산한다. 문자열 `/` 숫자의 값은 CN 실행 결과(1)를 따른다.
 - **버전**: 바닐라 1.26.50.4 구조 기준이다. 다른 버전의 바닐라 폴더를 넣으면 그 구조로 돈다.
@@ -152,6 +154,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 | `src/engine/origin.js` | 바닐라 자체 진단과 팩 진단 구분 | — |
 | `src/engine/clientlog.js` | 콘텐츠 로그를 읽고 줄을 진단과 맞추기 | — |
 | `test/golden/`, `tools/golden-kit.mjs` | 클라이언트에서 잰 사례와 그것을 띄우는 측정용 팩 | — |
+| `src/engine/uitree.js`, `tools/kit-compare.mjs` | 실행 중인 클라이언트에서 읽은 컨트롤 트리와 비교 | - |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | 바닐라 화면 전수 실행과 그 기준선 | — |
 | `tools/sync-rules.mjs`, `data/rules.json` | bedrock-research의 가이드 규칙 스냅숏 | — |
 | `.github/workflows/pages.yml` | 테스트, 바닐라 전수 실행 기준선 검사, 규칙 검사, `main`에 올 때마다 GitHub Pages 배포 | — |

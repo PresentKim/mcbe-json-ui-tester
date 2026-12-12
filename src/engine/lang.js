@@ -1,14 +1,16 @@
 export function parseLang(text, into = new Map()) {
-  for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
-    if (raw.startsWith('##')) continue;
-    const eq = raw.indexOf('=');
-    if (eq <= 0) continue;
-    into.set(raw.slice(0, eq), raw.slice(eq + 1));
+  for (const raw of text.replace(/^﻿/, '').replaceAll('\r', '').split('\n')) {
+    const line = raw.replace(/^[\t ]+/, '');
+    if (line.startsWith('##')) continue;
+    const eq = line.indexOf('=');
+    const value = line.slice(eq + 1).split(/\t|##/)[0].replace(/\\([n\\])/g, (_, c) => (c === 'n' ? '\n' : '\\'));
+    if (eq > 0 && value) into.set(lowerAscii(line.slice(0, eq)), value);
   }
   return into;
 }
 
-const lookup = (lang, key) => lang.get(key) ?? lang.get(key.toLowerCase());
+const lowerAscii = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const lookup = (lang, key) => lang.get(lowerAscii(key));
 
 export function localize(text, lang) {
   if (!lang || typeof text !== 'string' || text === '') return text;

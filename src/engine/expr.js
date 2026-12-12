@@ -75,7 +75,10 @@ export const utf8Length = (s) => encoder.encode(s).length;
 const INT_PREFIX = /^\s*([+-]?\d+)/;
 const FLOAT_PREFIX = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[+-]?(?:inf(?:inity)?|nan))/i;
 
+const operator = (v) => ({ k: 'op', v });
+
 export function classifyWord(w) {
+  if (w === 'or' || w === 'and' || w === 'not') return operator(w);
   if (w.length > 1 && (w[0] === "'" || w[0] === '"') && w[w.length - 1] === w[0]) return str(w.slice(1, -1));
   if (w.startsWith('#')) return str(w);
   const mi = INT_PREFIX.exec(w);
@@ -88,6 +91,7 @@ export function classifyWord(w) {
   const lower = w.toLowerCase();
   if (lower === 'true' || lower === 'yes') return bool(true);
   if (lower === 'false' || lower === 'no') return bool(false);
+  if (OPS.has(w[0])) return operator(w[0]);
   return str(w);
 }
 
@@ -131,8 +135,6 @@ export function applyBinary(op, a, b, opts = {}) {
       if (aStr) {
         const m = FORMAT.exec(a.v);
         if (m) {
-          // Game measurement: '%.Ns' * 'literal' does not truncate (EXP-10, C-42).
-          if (opts.literalNoTruncate && b.literal) return b;
           return reinterpret(str(utf8Truncate(textForStringOp(b), +m[1])));
         }
         if (!bStr) opts.hazards?.add('EXP-16');
@@ -182,134 +184,119 @@ function Buffer_compare(s, t) {
 const DELIMS = new Set([' ', '(', ')', '$', '*', '+', '-', '/', '<', '=', '>']);
 const OPS = new Set(['*', '+', '-', '/', '<', '=', '>']);
 
-export function tokenize(src) {
-  const toks = [];
-  let i = 0;
-  while (i < src.length) {
+const isName = (val) => val.k === 'str' && val.v.startsWith('#') && val.v.length > 1;
+const wordEnd = (src, from) => {
+  let end = from + 1;
+  while (end < src.length && !DELIMS.has(src[end])) end++;
+  return end;
+};
+
+export function parseGroups(src, variable = () => undefined) {
+  const open = [{ t: 'group', items: [], constant: true }];
+  const top = () => open.at(-1);
+  const add = (item) => {
+    top().items.push(item);
+    if (item.t === 'name') top().constant = false;
+    if (item.t === 'group') top().constant = item.constant;
+  };
+  const addValue = (val) => add(val.k === 'op' ? { t: 'op', v: val.v } : isName(val) ? { t: 'name', v: val.v } : { t: 'val', v: val });
+  let closable = false;
+  for (let i = 0; i < src.length;) {
     const c = src[i];
-    if (c === ' ') { i++; continue; }
-    if (c === '(' || c === ')') { toks.push({ t: c }); i++; continue; }
-    if (OPS.has(c)) { toks.push({ t: 'op', v: c }); i++; continue; }
+    if (c === ' ') { closable = false; i++; continue; }
+    if (c === '(') { open.push({ t: 'group', items: [], constant: true }); closable = false; i++; continue; }
+    if (c === ')') {
+      if (closable) {
+        if (open.length > 1) add(open.pop());
+        closable = false;
+        i++;
+      } else {
+        i = wordEnd(src, i);
+        closable = true;
+      }
+      continue;
+    }
+    closable = true;
+    if (OPS.has(c)) { add({ t: 'op', v: c }); i++; continue; }
     if (c === "'" || c === '"') {
-      const j = src.indexOf(c, i + 1);
-      if (j < 0) break;
-      toks.push({ t: 'val', v: { ...str(src.slice(i + 1, j)), literal: true } });
-      i = j + 1;
+      const end = src.indexOf(c, i + 1);
+      if (end < 0) return { ...top(), unterminated: true };
+      add({ t: 'val', v: str(src.slice(i + 1, end)) });
+      i = end + 1;
       continue;
     }
-    if (c === '$') {
-      let j = i + 1;
-      while (j < src.length && !DELIMS.has(src[j]) && src[j] !== "'" && src[j] !== '"') j++;
-      toks.push({ t: 'var', v: src.slice(i, j) });
-      i = j;
-      continue;
-    }
-    let j = i;
-    while (j < src.length && !DELIMS.has(src[j]) && src[j] !== "'" && src[j] !== '"') j++;
-    const w = src.slice(i, j);
-    i = j;
-    if (w === 'and' || w === 'or') toks.push({ t: 'op', v: w });
-    else if (w === 'not') toks.push({ t: 'not' });
-    else if (w.startsWith('#')) toks.push({ t: 'prop', v: w });
-    else toks.push({ t: 'val', v: classifyWord(w) });
+    const end = wordEnd(src, i);
+    const word = src.slice(i, end);
+    i = end;
+    addValue(c === '$' ? variable(word) ?? NULL : classifyWord(word));
   }
-  return toks;
+  return top();
 }
 
-const PREC = { '*': 2, '/': 2, '+': 3, '-': 3, '=': 4, '<': 4, '>': 4, and: 5, or: 5 };
+export function propertyNames(src, variable) {
+  const names = (items) => items.flatMap((item) => (item.t === 'group' ? names(item.items) : item.t === 'name' ? [item.v] : []));
+  return [...new Set(names(parseGroups(src, variable).items))];
+}
 
-class ExprError extends Error {}
+const RANK = { '*': 4, '/': 4, '+': 3, '-': 3, '=': 2, '<': 2, '>': 2, and: 1, or: 1 };
+const UNARY = new Set(['+', '-', 'not']);
+const rankOf = (item) => (item?.t === 'op' ? RANK[item.v] ?? 0 : 0);
+
+function applyUnary(op, val) {
+  if (op === 'not') return bool(!truthy(val));
+  if (val.k === 'num') return op === '+' ? val : num(-val.v);
+  const n = val.k === 'str' || val.k === 'json' ? 0 : numberOf(val);
+  return int(op === '+' ? n : -n);
+}
 
 // Evaluates an expression string. ctx: { prop(name) -> tagged|undefined, variable(name) -> tagged|undefined, opts }
 // Returns { value, error, props: Set of #names read, vars: Set of $names read, hazards: Set of rule IDs hit }.
 export function evaluate(src, ctx = {}) {
   const props = new Set(), vars = new Set(), hazards = new Set();
   const opts = { ...ctx.opts, hazards };
-  let toks, brokenGroups = 0;
-  try {
-    toks = tokenize(src);
-    if (toks.some((t) => t.t === 'err')) throw new ExprError('Invalid expression');
-    let pos = 0;
-    const peek = () => toks[pos];
-    const skipToGroupEnd = () => {
-      for (let depth = 0; pos < toks.length; pos++) {
-        if (toks[pos].t === '(') depth++;
-        else if (toks[pos].t === ')') { if (depth === 0) return; depth--; }
+  let brokenGroups = 0;
+  const lookupProp = (name) => {
+    props.add(name);
+    return ctx.prop ? ctx.prop(name) ?? NULL : str(name);
+  };
+  const resolveName = (val) => (isName(val) ? lookupProp(val.v) : val);
+  const valueOf = (item) => {
+    if (item.t === 'name') return lookupProp(item.v);
+    if (item.t === 'val') return item.v;
+    const result = evaluateGroup(item);
+    if (result) return resolveName(result);
+    brokenGroups++;
+    return NULL;
+  };
+  function evaluateGroup({ items }) {
+    const stack = [];
+    const isOp = (at) => stack.at(at)?.k === 'op';
+    const push = (val) => {
+      stack.push(val);
+      while (!isOp(-1) && isOp(-2) && UNARY.has(stack.at(-2).v) && (stack.length === 2 || isOp(-3))) {
+        const operand = stack.pop();
+        stack.push(applyUnary(stack.pop().v, operand));
       }
     };
-    const lookupProp = (name) => {
-      props.add(name);
-      if (!ctx.prop) return str(name);
-      const v = ctx.prop(name);
-      return v === undefined ? NULL : v;
-    };
-    const resolveHash = (val) => (val.k === 'str' && val.v.startsWith('#') && val.v.length > 1 ? lookupProp(val.v) : val);
-
-    function operand() {
-      const t = toks[pos++];
-      if (!t) throw new ExprError('Invalid expression');
-      if (t.t === 'not') return bool(!truthy(operand()));
-      if (t.t === 'op' && (t.v === '-' || t.v === '+')) {
-        if (t.v === '+' && peek()?.t === '(') throw new ExprError('Invalid expression');
-        const v = operand();
-        if (v.k === 'num') return t.v === '+' ? v : num(-v.v);
-        const n = v.k === 'str' || v.k === 'json' ? 0 : numberOf(v);
-        return int(t.v === '+' ? n : -n);
+    items.forEach((item, i) => {
+      if (item.t === 'op') { stack.push(operator(item.v)); return; }
+      push(valueOf(item));
+      const next = rankOf(items[i + 1]);
+      while (stack.length >= 3 && !isOp(-1) && isOp(-2) && !isOp(-3) && RANK[stack.at(-2).v] >= next) {
+        const [left, op, right] = stack.splice(-3);
+        push(applyBinary(op.v, left, right, opts));
       }
-      if (t.t === '(') {
-        let v;
-        try {
-          v = expression(99);
-        } catch (e) {
-          if (!(e instanceof BrokenGroup)) throw e;
-          skipToGroupEnd();
-          brokenGroups++;
-          v = NULL;
-        }
-        if (!peek() || peek().t !== ')') throw new ExprError('Invalid expression');
-        pos++;
-        return resolveHash(v);
-      }
-      if (t.t === 'prop') return lookupProp(t.v);
-      if (t.t === 'var') {
-        vars.add(t.v);
-        const v = ctx.variable ? ctx.variable(t.v) : undefined;
-        if (v === undefined) return NULL;
-        return v.k === 'str' && v.v.length > 1 && v.v.startsWith('#') ? lookupProp(v.v) : v;
-      }
-      if (t.t === 'val') return t.v;
-      throw new ExprError('Invalid expression');
-    }
-    // Precedence climbing; `level` is the loosest operator rank allowed here.
-    // Binary operators are left-associative, so the right side only takes tighter ranks.
-    function expression(level) {
-      let left = operand();
-      for (;;) {
-        const t = peek();
-        if (!t || t.t === ')') return left;
-        if (t.t !== 'op') throw new BrokenGroup();
-        const p = PREC[t.v];
-        if (p > level) return left;
-        pos++;
-        left = applyBinary(t.v, left, expression(p - 1), opts);
-      }
-    }
-    let value;
-    try {
-      value = expression(99);
-    } catch (e) {
-      if (!(e instanceof BrokenGroup)) throw e;
-      throw new ExprError('Invalid expression');
-    }
-    if (pos !== toks.length) throw new ExprError('Invalid expression');
-    return { value: resolveHash(value), error: null, brokenGroups, props, vars, hazards };
-  } catch (e) {
-    if (e instanceof ExprError) return { value: NULL, error: e.message, brokenGroups, props, vars, hazards };
-    throw e;
+    });
+    if (stack.length !== 1) return null;
+    return isOp(0) ? int(0) : stack[0];
   }
+  const parsed = parseGroups(src, (name) => { vars.add(name); return ctx.variable?.(name); });
+  const result = evaluateGroup(parsed);
+  return {
+    value: result ? resolveName(result) : NULL, error: result ? null : 'Invalid expression',
+    brokenGroups, props, vars, hazards, constant: parsed.constant,
+  };
 }
-
-class BrokenGroup extends Error {}
 
 // Operators that do not exist in the language; reported as hints when an expression fails.
 export function lintExpression(src) {

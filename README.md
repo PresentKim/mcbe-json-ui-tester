@@ -97,7 +97,9 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `test/golden/` holds small UIs measured in the real client with the Content Log they gave; `test/golden.test.mjs` checks the tester against each log, and `node tools/golden-kit.mjs <out dir>` builds one resource pack that puts every case on the HUD for measuring. Cases not yet measured are skipped (see `test/golden/README.md`).
 
-252 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
+`tools/kit-compare.mjs` compares whole layouts: it reads the control trees that the 1.26.70.3 client gave for the jui70 test packs (`--runs`, `--packs`) and lists every control whose place, size, layer or visibility differs in the tester.
+
+293 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
 
 ## 3. Rule IDs and sources
 
@@ -147,6 +149,7 @@ IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the aut
 | `src/engine/origin.js` | Tells vanilla's own findings from the pack's |
 | `src/engine/clientlog.js` | Reads a Content Log and matches its lines to findings |
 | `test/golden/`, `tools/golden-kit.mjs` | Cases measured in the client, and the pack that shows them |
+| `src/engine/uitree.js`, `tools/kit-compare.mjs` | Comparison with control trees read from the running client |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | Every vanilla screen through the tester, and the findings it gave |
 | `tools/sync-rules.mjs`, `data/rules.json` | The guide's rules from bedrock-research |
 | `.github/workflows/pages.yml` | Tests, the vanilla sweep against its baseline, the rule check, and the GitHub Pages deploy on every push to `main` |

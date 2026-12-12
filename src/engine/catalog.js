@@ -84,6 +84,9 @@ export function buildCatalog(packs, opts = {}) {
       if (!pathNamespace.has(path)) pathNamespace.set(path, ns);
       const samePathRedef = seenOnce;
       seenOnce = true;
+      const restore = samePathRedef ? snapshot(defs, ns) : null;
+      let packErrors = 0;
+      diag.packError = () => { packErrors++; };
       for (const [key, body] of Object.entries(doc)) {
         if (key === 'namespace') continue;
         if (!isObj(body)) { diag('warn', t('{key}: the definition is not an object', { key }), where); continue; }
@@ -109,8 +112,8 @@ export function buildCatalog(packs, opts = {}) {
           if (!base && !own.type) {
             // may be completed by a later same-path redefinition; checked in resolve
           }
-          defs.set(id, { id, ns: defNs, name, base: base ? qualify(base, defNs) : null, props: own, path, pack: pack.name, vanilla: !!pack.vanilla, history: [where] });
-          if (mods) applyModifications(defs.get(id), mods, where, diag, opts);
+          defs.set(id, { id, key, ns: defNs, name, base: base ? qualify(base, defNs) : null, props: own, path, pack: pack.name, vanilla: !!pack.vanilla, history: [where] });
+          if (mods && (samePathRedef || !opts.measured)) applyModifications(defs.get(id), mods, where, diag, opts);
           continue;
         }
         if (existing.path !== path) {
@@ -120,7 +123,7 @@ export function buildCatalog(packs, opts = {}) {
           }
           if (opts.measured) {
             diag('warn', t('{id}: redefined at another path, replacing the original definition [MOD-02]', { id }), where);
-            defs.set(id, { id, ns: defNs, name, base: base ? qualify(base, defNs) : null, props: own, path, pack: pack.name, vanilla: false, history: [...existing.history, where] });
+            defs.set(id, { id, key, ns: defNs, name, base: base ? qualify(base, defNs) : null, props: own, path, pack: pack.name, vanilla: false, history: [...existing.history, where] });
             if (mods) diag('error', `${id}: Unknown property [modifications] [MOD-02]`, where);
             continue;
           }
@@ -128,9 +131,14 @@ export function buildCatalog(packs, opts = {}) {
         // same-path redefinition: merge property by property (FILE-21, CN-05/06)
         const qBase = base ? qualify(base, defNs) : null;
         if (qBase && qBase !== existing.base) {
+          if (opts.measured && compareBytes(key, existing.key) < 0) {
+            diag('warn', t("{id}: redeclared with another @base, but the key '{key}' sorts before '{existing}', so this declaration is ignored [MOD-19, NB-889]", { id, key, existing: existing.key }), where);
+            continue;
+          }
           diag('info', t('{id}: redeclared with another @base, dropping the existing definition [MOD-19]', { id }), where);
           existing.props = own;
           existing.base = qBase;
+          existing.key = key;
         } else {
           deepMerge(existing.props, own);
         }
@@ -138,6 +146,10 @@ export function buildCatalog(packs, opts = {}) {
         existing.pack = pack.name;
         existing.vanilla = existing.vanilla && !!pack.vanilla;
         if (mods) applyModifications(existing, mods, where, diag, opts);
+      }
+      if (opts.measured && restore && packErrors) {
+        restore();
+        diag('error', t('The client drops this whole file because one of its modifications has a pack error [NB-888]'), where);
       }
     }
   }
@@ -153,6 +165,20 @@ export function buildCatalog(packs, opts = {}) {
     }
   }
   return { defs, globals, diags, paths: sorted };
+}
+
+function snapshot(defs, ns) {
+  const before = new Map([...defs].map(([id, def]) => [id, def.ns === ns ? clone(def) : def]));
+  return () => {
+    defs.clear();
+    for (const [id, def] of before) defs.set(id, def);
+  };
+}
+
+function compareBytes(a, b) {
+  const [x, y] = [a, b].map((s) => new TextEncoder().encode(s));
+  for (let i = 0; i < x.length && i < y.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
 }
 
 export function qualify(ref, ns) {
@@ -190,13 +216,14 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
   if (!Array.isArray(mods)) { diag('error', t('{id}: modifications must be an array', { id: def.id }), where); return; }
   const props = def.props;
   const originals = new Map();
+  const packError = (msg) => { diag.packError?.(); diag('error', msg, where); };
   for (const m of mods) {
     if (!isObj(m)) continue;
     let arrayName = m.array_name;
     if (!arrayName && typeof m.control_name === 'string') arrayName = 'controls'; // NB-03
-    if (!arrayName) { diag('error', t('{id}: no array_name', { id: def.id }), where); continue; }
+    if (!arrayName) { packError(t('{id}: no array_name', { id: def.id })); continue; }
     const op = m.operation;
-    if (!MOD_OPS.includes(op)) { diag('error', t("{id}: unknown operation '{op}' (the engine has 11 operations) [MOD-23]", { id: def.id, op }), where); continue; }
+    if (!MOD_OPS.includes(op)) { packError(t("{id}: unknown operation '{op}' (the engine has 11 operations) [MOD-23]", { id: def.id, op })); continue; }
     if (arrayName === 'variables') {
       diag('warn', t('{id}: modifications on variables were ignored in game [MOD-03, C-64]', { id: def.id }), where);
       if (opts.measured) continue;
@@ -215,9 +242,7 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
     const values = m.value == null ? null : Array.isArray(m.value) ? clone(m.value) : [clone(m.value)];
     const byName = m.control_name !== undefined && isControls;
     if (m.control_name === undefined && m.where === undefined && op !== 'insert_back' && op !== 'insert_front') {
-      // MOD-18, NB-888: the client reports a pack error (missingCondition) and drops the file. The tester drops only
-      // this operation
-      diag('error', t('{id}: {op} has neither control_name nor where. The client reports a pack error (missingCondition) and does not apply this file [MOD-18]', { id: def.id, op }), where);
+      packError(t('{id}: {op} has neither control_name nor where. The client reports a pack error (missingCondition) and does not apply this file [MOD-18]', { id: def.id, op }));
       continue;
     }
     // a string, number or boolean where is not compared: the client takes the first element of the original
@@ -227,7 +252,7 @@ export function applyModifications(def, mods, where, diag, opts = {}) {
     const idx = () => (scalarWhere ? arr.indexOf([...original][0]) : selectIndex(arr, original, { control_name: m.control_name, where: m.where }, isControls));
     const targetSel = typeof m.target_control === 'string' ? { control_name: m.target_control } : isObj(m.target) ? { where: m.target } : null; // MOD-24
     const tIdx = () => (targetSel ? selectIndex(arr, original, targetSel, isControls) : -1);
-    const miss = () => diag('warn', t('{id}: {op} target ({target}) not found', { id: def.id, op, target: m.control_name ?? JSON.stringify(m.where) }), where);
+    const miss = () => byName ? packError(t("{id}: {op} cannot find the control '{target}' [NB-883]", { id: def.id, op, target: m.control_name })) : diag('warn', t('{id}: {op} target ({target}) not found', { id: def.id, op, target: m.control_name ?? JSON.stringify(m.where) }), where);
     switch (op) {
       case 'insert_back': if (values) arr.push(...values); break;
       case 'insert_front': if (values) arr.unshift(...values); break;

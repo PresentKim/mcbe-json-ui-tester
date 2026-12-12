@@ -117,11 +117,11 @@ export function substitute(value, scope, ctx) {
       }
       return v;
     }
-    if (value.startsWith('(') && value.includes('$') && !value.includes('#')) {
+    if (value.startsWith('(')) {
       // a variable holding '#name' turns the expression into a binding expression: inline it (CN-17)
       const names = value.match(/\$[^\s()'"*+\-/<=>]+/g) || [];
       const vals = names.map((n) => scope.lookup(n, 0, false));
-      if (vals.some((v) => typeof v === 'string' && v.startsWith('#'))) {
+      if (!value.includes('#') && vals.some((v) => typeof v === 'string' && v.startsWith('#'))) {
         let out = value;
         names.forEach((n, i) => {
           const v = vals[i];
@@ -133,8 +133,11 @@ export function substitute(value, scope, ctx) {
         return out;
       }
       const r = evaluate(value, { variable: scopeVar(scope) });
+      if (!r.constant) return value;
       if (r.error) { ctx.diag('warn', t('Variable expression failed: {value}', { value })); return value; }
-      return toJson(r.value);
+      const result = toJson(r.value);
+      if (result === null) return value;
+      return typeof result === 'string' && result.startsWith('(') && result !== value ? substitute(result, scope, ctx) : result;
     }
     return value;
   }
@@ -178,6 +181,14 @@ function evalGate(expr, scope) {
   if (v.k === 'int') return { value: v.v !== 0, note };
   if (v.k === 'null' || (v.k === 'str' && v.v.length > 1 && v.v.startsWith('#'))) return { value: false, note };
   return { value: false, note, error: INVALID_IGNORED(), lint: true };
+}
+
+function valueSeenFromParent(value, parentScope) {
+  if (typeof value !== 'string' || !parentScope) return value;
+  if (/^\$[^\s()]+$/.test(value)) return parentScope.lookup(value) ?? value;
+  if (!value.startsWith('(')) return value;
+  const r = evaluate(value, { variable: scopeVar(parentScope) });
+  return r.error || !r.constant || r.value.k === 'null' ? value : toJson(r.value);
 }
 
 let nextId = 1;
@@ -251,7 +262,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
     }
   }
 
-  for (const [k, v] of Object.entries(props)) if (k.startsWith('$') && !(inline && k in inline)) frame.declare(k, v, flat.propNs?.[k] || flat.ns);
+  for (const [k, v] of Object.entries(props)) if (k.startsWith('$')) frame.declare(k, valueSeenFromParent(v, parentScope), inline && k in inline ? env.ns : flat.propNs?.[k] || flat.ns);
   // Which definition wrote a property: a vanilla screen leaves the variables that its screen controller sets unset in
   // its JSON, so only a variable that a pack's own property names gets the client's warning below
   node.vanillaDef = flat.chain[0] ? !!cat.defs.get(flat.chain[0])?.vanilla : !!parent?.vanillaDef;
@@ -317,7 +328,7 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
         key = v;
       }
       let { name: cname, base } = splitKey(key);
-      let realName = cname;
+      let realName = base === null && cname.includes('.') ? cname.slice(cname.indexOf('.') + 1) : cname;
       if (realName.startsWith('$')) realName = String(frame.lookup(realName) ?? realName);
       let baseNs = childNs;
       if (base && base.startsWith('$')) {

@@ -52,18 +52,18 @@ test('a grid counts its cells from the dimensions unless it rescales (NB-322)', 
   assert.equal(c.byName.cell, undefined, 'dimensions that are not an array are (0, 0)');
 });
 
-test('a bound #grid_number_size sets the grid count (NB-322)', () => {
+test('a pack value for #grid_number_size does not change the grid count (NB-322)', () => {
   const { byName } = run({
     cell: { type: 'panel' },
     r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [1, 1], bindings: [{ binding_name: '#n', binding_name_override: '#grid_number_size' }] } }] },
   }, { '#n': 5 });
-  assert.equal(byName.cell.length, 5);
+  assert.equal(byName.cell.length, 1);
 });
 
-test('a grid template replaces the declared children, and a missing one leaves them (NB-324)', () => {
+test('declared grid children take the first slots, and a missing template leaves only them (NB-324)', () => {
   const kept = { type: 'panel' };
-  const a = run({ cell: { type: 'panel' }, r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [1, 1], controls: [{ kept }] } }] } });
-  assert.equal(a.byName.kept, undefined);
+  const a = run({ cell: { type: 'panel' }, r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.cell', grid_dimensions: [3, 1], controls: [{ kept }] } }] } });
+  assert.deepEqual(a.byName.g[0].children.map((c) => c.name), ['kept', 'cell', 'cell']);
   const b = run({ r: { type: 'panel', controls: [{ g: { type: 'grid', grid_item_template: 'n.gone', grid_dimensions: [2, 1], controls: [{ kept }] } }] } });
   assert.equal(b.byName.kept.length, 1);
   assert.equal(b.byName.gone, undefined);
