@@ -52,3 +52,19 @@ test('font: one glyph page character moves the whole text to the glyph pages (NB
   for (const [text, want] of Object.entries(measured)) assert.equal(width(text), want, text);
   assert.equal(width('가', 1.5), 11);
 });
+
+test('font: font_type widths and line heights match the client (kit jui70-km-2)', async () => {
+  const { createMeasure } = await import('../src/engine/font.js');
+  const fs = await import('node:fs');
+  const measure = createMeasure(JSON.parse(fs.readFileSync(new URL('../data/font-metrics.json', import.meta.url), 'utf8')));
+  const size = (font, text, scale = 1) => { const { w, h } = measure(text, scale, Infinity, { font }); return [w, Math.round(h * 4)]; };
+  const measured = [
+    ['MinecraftTen', 'ABCD', [23, 47]], ['MinecraftTen', 'Hello World 123', [77, 47]], ['MinecraftTen', 'A가B', [15, 40]],
+    ['MinecraftTen', 'ABCD\nABCD', [24, 80]], ['MinecraftTenEmoticon', 'ABCD', [23, 60]],
+    ['smooth', 'ABCD', [21, 53]], ['smooth', 'Hello World 123', [59, 53]], ['smooth', 'A가B', [19, 53]], ['smooth', 'A\nA\nA', [6, 160]],
+    ['SmoothSmall', 'ABCD', [21, 40]], ['unicode', 'ABCD', [16, 40]], ['rune', 'ABCD', [21, 40]],
+    [undefined, "x('a' + 'b')", [48, 40]], [undefined, '(1 + 2)', [34, 40]],
+  ];
+  for (const [font, text, want] of measured) assert.deepEqual(size(font, text), want, `${font} ${text}`);
+  assert.equal(measure('ABCD', 2, Infinity, { font: 'MinecraftTen' }).w, 45);
+});

@@ -7,7 +7,7 @@ import { createMeasure } from '../src/engine/font.js';
 import { parseLang } from '../src/engine/lang.js';
 import { parseUiTree, compareTrees } from '../src/engine/uitree.js';
 
-const USAGE = 'usage: node tools/kit-compare.mjs --vanilla <resource_pack dir> --packs <packs dir> --runs <runs dir> [--lang <file>] [--only id,id] [--json]';
+const USAGE = 'usage: node tools/kit-compare.mjs --vanilla <resource_pack dir> --packs <packs dir> --runs <runs dir> [--lang <file>] [--seconds <animation time before comparing, 26.8>] [--only id,id] [--json]';
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
 if (!opt('vanilla') || !opt('packs') || !opt('runs')) { console.error(USAGE); process.exit(2); }
@@ -56,7 +56,7 @@ const results = ids.map((id) => {
   try {
     const shown = [hudById[id] ?? {}].flat().map((hud) => ({ ...hudHost(hud), assumeHidden: false }));
     const host = shown.at(-1);
-    const run = analyzeScreen({ packs, root: 'kit_host.screen', host, earlierHosts: [...shown, host], measure, lang, screen: client.screen });
+    const run = analyzeScreen({ packs, root: 'kit_host.screen', host, earlierHosts: [...shown, host], seconds: Number(opt('seconds') ?? 26.8), measure, lang, screen: client.screen });
     return { id, ...compareTrees(client, run.tree.children[0]) };
   } catch (error) {
     return { id, error: String(error.stack).split('\n').slice(0, 3).join(' ') };

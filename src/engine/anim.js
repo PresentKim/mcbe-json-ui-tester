@@ -141,10 +141,20 @@ const attached = (node) => {
   return true;
 };
 
+function gridPlace(node) {
+  const path = [];
+  for (let n = node; n.parent; n = n.parent) {
+    if (n.fromFactory) return n.parent.props.type === 'grid' ? `${n.parent.uid} ${path.join('.')}` : null;
+    path.push(n.parent.children.indexOf(n));
+  }
+  return null;
+}
+
 export class AnimRuntime {
   constructor(cat) {
     this.cat = cat;
     this.comps = new Map();
+    this.clocks = new Map();
     this.touched = new Set();
     this.layoutDirty = false;
     this.textureSize = () => null;
@@ -182,8 +192,9 @@ export class AnimRuntime {
   build(comp, ref) {
     const node = comp.node;
     const names = new Map();
+    const inGrid = gridPlace(node);
     const ctx = { unresolved: new Set(), diag: () => {} };
-    const make = (r, ns) => {
+    const make = (r, ns, copied = false) => {
       let raw, key = null, defNs = ns;
       if (typeof r === 'string') {
         key = qualify(r.replace(/^@/, ''), ns);
@@ -196,18 +207,26 @@ export class AnimRuntime {
       const def = parseDef(raw);
       if (!def) { this.diag(node, t("anim_type '{type}' is unknown to the engine, so no animation is made", { type: raw.anim_type ?? '' })); return null; }
       const inst = this.instance(def, node);
-      if (key) names.set(key, inst);
+      // every cell of a grid copies the template's first animation and shares the ones its next names, so the cells
+      // all advance the same elapsed time (NB-352, measured in kb3-grid-next)
+      if (inGrid && !copied) inst.clock = this.sharedClock(`${inGrid} ${comp.originals.length} ${key ?? ''}`);
+      if (key && !copied) names.set(key, inst);
       if (def.next) {
         if (!def.next.startsWith('@')) this.diag(node, t("next '{next}' does not start with @", { next: def.next }));
         inst.next = make(def.next, defNs);
       }
       return inst;
     };
-    return make(ref, node.ns);
+    return make(ref, node.ns, inGrid !== null);
+  }
+
+  sharedClock(key) {
+    if (!this.clocks.has(key)) this.clocks.set(key, { elapsed: 0 });
+    return this.clocks.get(key);
   }
 
   instance(def, node) {
-    const inst = { def, node, elapsed: 0, duration: def.duration, rendered: false, next: null, timer: 0, frame: 0, reversed: false, scale: 1 };
+    const inst = { def, node, clock: { elapsed: 0 }, duration: def.duration, rendered: false, next: null, timer: 0, frame: 0, reversed: false, scale: 1 };
     // wait_duration_scaler: the client has a function that multiplies a wait by it, but nothing calls it, and the
     // 1.26.70.3 client ended waits at their own length with the bag set to 1000 or 0.001 (ANI-60, NB-609)
     if (def.scaleFromStart) inst.scale = num(node.props.alpha, 1);
@@ -238,8 +257,8 @@ export class AnimRuntime {
     if (IMAGE_TYPES.includes(def.type) && !image) return false;
     if (def.type === 'flip_book') return this.flipBook(inst, dt);
     if (def.type === 'aseprite_flip_book') return true;
-    inst.elapsed += dt;
-    const t = Math.min(1, Math.max(0, inst.elapsed / Math.max(inst.duration, 0.01)));
+    inst.clock.elapsed += dt;
+    const t = Math.min(1, Math.max(0, inst.clock.elapsed /Math.max(inst.duration, 0.01)));
     const e = (a, b) => def.ease(a, b, t);
     if (def.type === 'alpha') this.write(node, 'alpha', e(def.from, def.to) * inst.scale);
     else if (def.type === 'clip') this.write(node, 'clip_ratio', e(def.from, def.to));
@@ -275,7 +294,7 @@ export class AnimRuntime {
 
   reset(inst) {
     const { def, node } = inst;
-    inst.elapsed = 0;
+    inst.clock.elapsed = 0;
     inst.state = this.startState(inst);
     const image = node.props.type === 'image';
     if (def.type === 'alpha') this.write(node, 'alpha', def.from);
@@ -366,8 +385,9 @@ export class AnimRuntime {
       if (d.endEvent) comp.out.push(d.endEvent);
       return false;
     }
-    inst.next.elapsed = 0;
-    queue.push({ inst: inst.next, rest: inst.elapsed - inst.duration });
+    const rest = inst.clock.elapsed - inst.duration;
+    inst.next.clock.elapsed = 0;
+    queue.push({ inst: inst.next, rest });
     return false;
   }
 

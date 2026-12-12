@@ -880,6 +880,7 @@ export class Session {
       if (typeof eff.visible !== 'boolean') eff.visible = jsonBool(eff.visible, true);
       eff.enabled = pick('#enabled', 'enabled', 'bool');
       if (typeof eff.enabled !== 'boolean') eff.enabled = jsonBool(eff.enabled, true);
+      if (node.props.type === 'label') eff.fontType = pick('#font_type', 'font_type', 'str');
       const onlyBound = (k) => !this.opts.measured || node.boundKeys?.has(k);
       eff.alpha = (onlyBound('#alpha') ? pick('#alpha', 'alpha', 'num') : this.literalProp(node, 'alpha')) ?? 1;
       if (this.opts.measured && node.boundKeys?.has('#alpha')) eff.alpha = eff.alpha >= 1 ? 1 : eff.alpha <= 0 ? 0 : eff.alpha; // C-45 note in inspector

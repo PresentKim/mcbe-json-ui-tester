@@ -1,9 +1,10 @@
-// Text measurement with the game's bitmap font advances (data/font-metrics.json, built from the
-// client's font.brarchive by tools/build-font-metrics.mjs).
+// Text measurement with the game's font advances (data/font-metrics.json, built from the client's font files by
+// tools/build-font-metrics.mjs).
 // ASCII (default8.png): advance = last opaque column + 2; a space is 4.
 // Other characters (glyph_XX.png, 16 px cells drawn at half size) follow the width table of NB-541.
-// A line is 10 + line_padding px tall at scale 1. A line's width is ceil(sum of advances x scale)
-// (client 0x140e6ba60). Lines break at spaces; a word wider than the line breaks by character.
+// A line is 10 + line_padding px tall at scale 1; the line heights of the TTF and smooth fonts are measured (kit
+// jui70-km-2, 1.26.70.3). A newline or a character MinecraftTen lacks moves the whole text to the bitmap fonts.
+// A line's width is ceil(sum of advances x scale) (client 0x140e6ba60). Lines break at spaces; a word wider than the line breaks by character.
 // Lines past maxHeight are dropped and the last kept line ends in "..." (client 0x146c06f90).
 // One character outside the ASCII font makes the whole text take its advances from the glyph pages,
 // its ASCII included (NB-527).
@@ -41,12 +42,37 @@ export function createMeasure(metrics) {
     if (isFixedWidth(cp)) return 9;
     return inkWidth(span) / 2 + 1;
   };
+  const smoothAdvance = (ch) => {
+    const cp = ch.codePointAt(0);
+    if (cp < 256) return metrics.smooth.latin[cp];
+    if (isHangulSyllable(cp)) return metrics.smooth.hangul;
+    return isWide(cp) ? metrics.smooth.wide : advance(ch, true);
+  };
   return (text, scale = 1, maxWidth = Infinity, opts = {}) => {
     const t = String(text ?? '');
     const unicode = /[^\x00-\x7f\xa0-\xff-]/.test(t.replace(/§./g, ''));
-    return layoutText(t, scale, maxWidth, (ch) => advance(ch, unicode), opts);
+    const font = FONTS[opts.font];
+    const shown = t.replace(/§./g, '');
+    const use = (advanceOf) => layoutText(t, scale, maxWidth, advanceOf, { ...opts, lineHeight: font.lineHeight });
+    if (font?.kind === 'smooth') return use(smoothAdvance);
+    if (font?.kind === 'ten' && /^[ -~]*$/.test(shown)) return use((ch) => metrics.ten[ch.codePointAt(0)]);
+    if (font?.kind === 'rune' && /^[\n -~]*$/.test(shown)) return use((ch) => (ch === ' ' ? 4 : metrics.runeRight[ch.codePointAt(0)] + 2));
+    return layoutText(t, scale, maxWidth, (ch) => advance(ch, unicode || font?.kind === 'pages'), opts);
   };
 }
+
+const FONTS = {
+  rune: { kind: 'rune' },
+  unicode: { kind: 'pages' },
+  MinecraftTen: { kind: 'ten', lineHeight: 11.78 },
+  MinecraftTenEmoticon: { kind: 'ten', lineHeight: 15 },
+  smooth: { kind: 'smooth', lineHeight: 13.3 },
+  OldSmoothFont: { kind: 'smooth', lineHeight: 13.3 },
+  SmoothFontLatin: { kind: 'smooth', lineHeight: 13.3 },
+  SmoothFontWithHangulFallback: { kind: 'smooth', lineHeight: 13.3 },
+  SmoothWithEmoticons: { kind: 'smooth', lineHeight: 13.3 },
+  SmoothSmall: { kind: 'smooth', lineHeight: 10 },
+};
 
 function decode(b64) {
   if (typeof Buffer !== 'undefined') return Buffer.from(b64, 'base64');
@@ -91,7 +117,7 @@ function ellipsize(line, scale, maxWidth, advance) {
   return { text: gs.map((g) => g.ch).join(''), w: ceilWidth(sumWidth(gs)), glyphs: gs };
 }
 
-export function layoutText(text, scale, maxWidth, advance, { linePadding = 0, maxHeight = Infinity } = {}) {
+export function layoutText(text, scale, maxWidth, advance, { linePadding = 0, maxHeight = Infinity, lineHeight = 10 } = {}) {
   const fits = (w) => ceilWidth(w) <= maxWidth + 1e-6;
   const lines = [];
   // a trailing newline adds no empty line (measured in game 2026-10-23: a body ending in "\n"
@@ -128,7 +154,7 @@ export function layoutText(text, scale, maxWidth, advance, { linePadding = 0, ma
     }
     flush();
   }
-  const lineH = (10 + linePadding) * scale;
+  const lineH = (10 + linePadding) * scale * lineHeight / 10;
   const room = Math.floor(maxHeight / lineH + 1e-6);
   const ellipsis = room >= 1 && lines.length > room;
   if (ellipsis) {

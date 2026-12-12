@@ -54,7 +54,7 @@ export function layoutTree(root, screen, opts = {}) {
     const label = p.type === 'label';
     const scale = (FONT_SCALE[p.font_size] ?? 1) * (typeof p.font_scale_factor === 'number' && p.font_scale_factor > 0 ? p.font_scale_factor : 1);
     let text = null;
-    if (label) text = measure(eff.text ?? '', scale, Infinity, { linePadding: linePaddingOf(p) });
+    if (label) text = measure(eff.text ?? '', scale, Infinity, { linePadding: linePaddingOf(p), font: eff.fontType });
     const order = usesSelf(specs[0], '%y') && !usesSelf(specs[1], '%x') ? [1, 0] : [0, 1];
     for (const ax of order) {
       const spec = specs[ax];
@@ -79,7 +79,7 @@ export function layoutTree(root, screen, opts = {}) {
     if (eff['#size_binding_y'] !== undefined) res[1] = eff['#size_binding_y'] * ph;
     if (eff['#size_binding_x_absolute'] !== undefined) res[0] = eff['#size_binding_x_absolute'];
     if (eff['#size_binding_y_absolute'] !== undefined) res[1] = eff['#size_binding_y_absolute'];
-    if (label && specs[0].kind !== 'default' && specs[1].kind === 'default') res[1] = measure(eff.text ?? '', scale, textWidthLimit(res[0]), { linePadding: linePaddingOf(p) }).h;
+    if (label && specs[0].kind !== 'default' && specs[1].kind === 'default') res[1] = measure(eff.text ?? '', scale, textWidthLimit(res[0]), { linePadding: linePaddingOf(p), font: eff.fontType }).h;
     if (p.type === 'image' && flagOn(p.default_size_scales_to_ratio)) {
       const tex = opts.textureSize?.(eff.texture);
       const dflt = specs.map((s) => s.kind === 'default');
@@ -286,7 +286,7 @@ export function layoutTree(root, screen, opts = {}) {
       const scale = (FONT_SCALE[p.font_size] ?? 1) * (typeof p.font_scale_factor === 'number' && p.font_scale_factor > 0 ? p.font_scale_factor : 1);
       node.fontScale = scale;
       node.linePadding = linePaddingOf(p);
-      const text = measure(node.eff?.text ?? '', scale, textWidthLimit(w), { linePadding: node.linePadding, maxHeight: h });
+      const text = measure(node.eff?.text ?? '', scale, textWidthLimit(w), { linePadding: node.linePadding, maxHeight: h, font: node.eff?.fontType });
       node.textLines = text.lineTexts;
       node.textUnicode = text.unicode;
       if (node.bag) node.bag.set('#using_ellipses', bool(text.ellipsis));

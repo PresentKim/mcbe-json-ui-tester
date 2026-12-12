@@ -106,6 +106,23 @@ test('destroy_at_end removes the named ancestor and sends end_event', () => {
   assert.equal(find('holder'), null);
 });
 
+test('grid cells advance the animation after next together (NB-352)', () => {
+  const { s, tree } = setup({
+    a: { anim_type: 'alpha', from: 1, to: 1, duration: 1, next: '@t.b' },
+    b: { anim_type: 'alpha', from: 1, to: 0, duration: 8 },
+    cell: { type: 'image', size: [10, 10], alpha: '@t.a' },
+    root: root([
+      { single: { type: 'grid', grid_dimensions: [1, 1], maximum_grid_items: 1, grid_item_template: 't.cell' } },
+      { four: { type: 'grid', grid_dimensions: [4, 1], maximum_grid_items: 4, grid_item_template: 't.cell' } },
+    ]),
+  });
+  s.advanceAnimations(1);
+  s.advanceAnimations(1);
+  const alphas = tree.children.map((grid) => grid.children.map((cell) => cell.eff.alpha));
+  near(alphas[0][0], 0.875);
+  near(alphas[1].at(-1), 0.5);
+});
+
 test('wait_duration_scaler in the property bag does not change a wait (ANI-60, NB-609)', () => {
   const { s, find } = setup({
     w: { anim_type: 'wait', duration: 1, next: '@t.f' },

@@ -52,6 +52,15 @@ test('variables blocks apply when requires holds (FILE-13)', () => {
   assert.equal(buildTree(cat, 'n.r').tree.props.text, 'B');
 });
 
+test('an expression held by a variable is evaluated inside another expression, except from a variables block (kit jui70-km-1)', () => {
+  const textOf = (props) => {
+    const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({ namespace: 'n', r: { type: 'label', text: "('x' + $e)", ...props } }) })]);
+    return buildTree(cat, 'n.r').tree.props.text;
+  };
+  assert.equal(textOf({ $e: "('a' + 'b')" }), 'xab');
+  assert.equal(textOf({ variables: [{ requires: true, $e: "('a' + 'b')" }] }), "x('a' + 'b')");
+});
+
 test('derived property replaces the base object whole (FILE-37)', () => {
   const cat = buildCatalog([pack({ 'ui/n.json': JSON.stringify({
     namespace: 'n',
