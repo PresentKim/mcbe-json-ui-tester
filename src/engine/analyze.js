@@ -4,6 +4,7 @@ import { buildCatalog } from './catalog.js';
 import { buildTree, pathOf } from './resolve.js';
 import { Session, walk } from './bind.js';
 import { layoutTree, findOcclusions, findRendererIssues, findLayoutIssues } from './layout.js';
+import { findHazards } from './hazards.js';
 import { PLATFORMS, SCREEN_VARS } from './host.js';
 import { t } from '../i18n.js';
 
@@ -34,7 +35,7 @@ export function analyzeScreen({ packs, root, host = NO_HOST, platform = 'desktop
   let count = 0;
   walk(tree, (n) => { count++; for (const d of n.bindDiags || []) findings.push({ ...d, where: d.where || pathOf(n) }); });
   for (const { node, by } of findOcclusions(laid)) findings.push({ level: 'warn', msg: t('Label "{text}" is covered by {by} on a higher layer [LAY-18]', { text: node.eff.text, by: by.name }), where: pathOf(node) });
-  for (const { node, level, msg } of [...findRendererIssues(laid), ...findLayoutIssues(laid)]) if (level !== 'info') findings.push({ level, msg, where: pathOf(node) });
+  for (const { node, level, msg } of [...findRendererIssues(laid), ...findLayoutIssues(laid), ...findHazards(s)]) if (level !== 'info') findings.push({ level, msg, where: pathOf(node) });
   const texts = [];
   walk(tree, (n) => { if (n.effVisible && n.props.type === 'label' && n.eff?.text) texts.push({ text: n.eff.text, rect: n.rect && [n.rect.x, n.rect.y, n.rect.w, n.rect.h].map(Math.round), where: pathOf(n) }); });
   return { cat, tree, session: s, findings, count, texts };

@@ -21,7 +21,7 @@ An experimental tool that runs Minecraft Bedrock Edition resource pack JSON UI (
 | Time | "Next tick" sends the data again while keeping control state, to test `once` and `visibility_changed`. "Play animations" runs animations in real time with the client's 32 easing functions, `next` chaining and button events |
 | Scrolling | Scroll views move with the mouse wheel; the scrollbar box length follows the client formula |
 | Localization | Label text is translated with the vanilla and pack `texts/<language>.lang` files |
-| Diagnostics | Engine error messages (`Must define a source property name in the binding!`, `Type '...' not recognized for control`, `Unrecognized renderer`, ...) and warnings tagged with rule IDs: missing operators, `* 1` number conversion, dividing a string by a number (freezes Windows 1.26.65), unset variables in `requires` (froze the game), labels covered by higher layers, and more |
+| Diagnostics | Engine error messages (`Must define a source property name in the binding!`, `Type '...' not recognized for control`, `Unrecognized renderer`, ...) and warnings tagged with rule IDs: missing operators, `* 1` number conversion, dividing a string by a number (freezes Windows 1.26.65), unset variables in `requires` (froze the game), labels covered by higher layers, and more. Layouts the client accepts and then runs badly are warned too: controls made again or flickering on every slot press, a vertical template grid that crashes the game, factories that make too many cells, labels that draw nothing (`src/engine/hazards.js`) |
 | Inspect | Control tree, definition chain, rect, layer, property bag, bindings, `$` variables |
 | Expressions | Type an expression and a property bag to see the value and its traps |
 | Item icons | Draws `#item_id_aux` (numeric ID × 65536 + data) of `inventory_item_renderer` and chest slots as vanilla item icons, blocks as isometric cubes |
@@ -99,7 +99,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 `tools/kit-compare.mjs` compares whole layouts: it reads the control trees that the 1.26.70.3 client gave for the jui70 test packs (`--runs`, `--packs`) and lists every control whose place, size, layer or visibility differs in the tester. Animations run for 26.8 seconds first, about the moment the trees were read (`--seconds` changes it). `hud.json` in the runs directory gives a pack what its measurement did: HUD states, the `event` sent in a state, its own `seconds`, and the `gridCellDelay` seen in its screenshots; `--textures` names the client's `ui.brarchive`, which gives the sizes of vanilla textures.
 
-302 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
+314 tests on `node:test`. `rules` checks that every rule ID the tester cites is a rule of the guide, and `vanilla-fidelity` holds the rules found by running every vanilla screen. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
 
 ## 3. Rule IDs and sources
 

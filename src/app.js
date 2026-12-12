@@ -3,6 +3,7 @@ import { parseJsonc } from './engine/jsonc.js';
 import { buildTree, pathOf } from './engine/resolve.js';
 import { Session, walk } from './engine/bind.js';
 import { layoutTree, findOcclusions, findRendererIssues, findLayoutIssues, wheelScroll, scrollViewAt } from './engine/layout.js';
+import { findHazards } from './engine/hazards.js';
 import { createMeasure } from './engine/font.js';
 import { parseLang } from './engine/lang.js';
 import { parseGeometryFiles } from './engine/geometry.js';
@@ -721,7 +722,7 @@ function screenVars(ref, host) {
 }
 
 // Every finding of one build, in the order the Diagnostics tab lists them.
-function collectFindings(cat, buildDiags, tree) {
+function collectFindings(cat, buildDiags, tree, session) {
   const all = [];
   for (const d of cat?.diags || []) all.push({ ...d });
   for (const d of buildDiags) all.push({ ...d });
@@ -731,7 +732,7 @@ function collectFindings(cat, buildDiags, tree) {
     for (const { node, by } of findOcclusions(laid)) {
       all.push({ level: 'warn', msg: t('Label "{text}" (layer {layer}) is covered by image {by} on a higher layer ({byLayer}) [LAY-18]', { text: String(node.eff.text).slice(0, 20), layer: node.layerAbs, by: by.name, byLayer: by.layerAbs }), where: pathOf(node), uid: node.uid });
     }
-    for (const { node, level, msg } of [...findRendererIssues(laid), ...findLayoutIssues(laid)]) all.push({ level, msg, where: pathOf(node), uid: node.uid });
+    for (const { node, level, msg } of [...findRendererIssues(laid), ...findLayoutIssues(laid), ...(session?.host ? findHazards(session) : [])]) all.push({ level, msg, where: pathOf(node), uid: node.uid });
     walk(tree, (n) => {
       for (const d of n.bindDiags || []) all.push({ ...d, uid: n.uid });
       for (const d of n.diags || []) if (d.level === 'info') all.push({ ...d, where: pathOf(n), uid: n.uid });
@@ -759,7 +760,7 @@ function vanillaFindings() {
       session.anim.textureSize = animTextureSize;
       for (let i = 0; i < (state.session?.runCount || 1); i++) session.run(host);
       layoutTree(tree, screenSize(), layoutOpts());
-      findings = collectFindings(cat, diags, tree);
+      findings = collectFindings(cat, diags, tree, session);
     }
   } catch { findings = []; }
   state.vanillaBase = { key, findings };
@@ -769,7 +770,7 @@ function vanillaFindings() {
 function renderDiags() {
   const ul = $('diagList');
   ul.textContent = '';
-  const all = collectFindings(state.cat, state.buildDiags, state.tree);
+  const all = collectFindings(state.cat, state.buildDiags, state.tree, state.session);
   const base = vanillaFindings();
   if (base) markOrigin(all, base);
   const seen = new Set();

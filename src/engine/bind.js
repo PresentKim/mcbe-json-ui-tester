@@ -77,7 +77,7 @@ export function focusSearch(from, dir, candidates, { wrap = false, clip = false,
 }
 
 // An array element can carry its own `ignored` (FILE-18): a boolean, or a $ expression already folded.
-function elementIgnored(el, node) {
+export function elementIgnored(el, node) {
   const g = el && el.ignored;
   if (g === undefined || g === null || g === false) return false;
   if (g === true) return true;
@@ -162,6 +162,7 @@ export class Session {
   reportHazards(node, src, r) {
     if (r.hazards?.has('EXP-49')) this.diagOnce(node, 'error', t('A string divided by a number: {src}. The Windows 1.26.65 client froze on this expression (mobile 1.26.63 did not). Convert with (#v - 0) before dividing [EXP-49]', { src }));
     if (r.hazards?.has('EXP-16')) this.diagOnce(node, 'warn', t('A string times a number: {src}. `* 1` does not turn a string into a number. Use (#v - 0) [EXP-16]', { src }));
+    if (r.hazards?.has('EXP-17')) this.diagOnce(node, 'warn', t('A text compared with a number: {src}. The client compares them as true or false, not by value: a stack count of 4 does not equal 4. Convert with (#v - 0) first [EXP-17, EXP-54]', { src }));
   }
 
   run(host) {
