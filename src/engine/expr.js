@@ -233,10 +233,12 @@ export function parseGroups(src, variable = () => undefined) {
   return top();
 }
 
-export function propertyNames(src, variable) {
+export function propertyReads(src, variable) {
   const names = (items) => items.flatMap((item) => (item.t === 'group' ? names(item.items) : item.t === 'name' ? [item.v] : []));
-  return [...new Set(names(parseGroups(src, variable).items))];
+  return names(parseGroups(src, variable).items);
 }
+
+export const propertyNames = (src, variable) => [...new Set(propertyReads(src, variable))];
 
 const RANK = { '*': 4, '/': 4, '+': 3, '-': 3, '=': 2, '<': 2, '>': 2, and: 1, or: 1 };
 const UNARY = new Set(['+', '-', 'not']);

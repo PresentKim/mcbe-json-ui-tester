@@ -65,8 +65,10 @@ test('default_size_scales_to_ratio sizes the default axis from the texture', () 
   const n = lay({ r: { type: 'panel', controls: [
     { a: box([20, 'default'], { texture: 't', default_size_scales_to_ratio: true }) },
     { b: box([20, 'default'], { texture: 't' }) },
+    { c: box(['default', 'default'], { texture: 't', default_size_scales_to_ratio: true }) },
   ] } }, { textureSize });
   assert.deepEqual([n.a.rect.h, n.b.rect.h], [10, 100]);
+  assert.deepEqual([n.c.rect.w, n.c.rect.h], [40, 20]);
 });
 
 test('name_tag_renderer box centres #playername with padding', () => {

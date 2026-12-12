@@ -1,7 +1,7 @@
 // Binding stage: property bags, factories and collections, global/collection/view bindings,
 // binding_condition over ticks. Rules: BND-*, COL-*, CN-31..CN-46, NB-04..NB-09.
 
-import { evaluate, fromJson, toJson, truthy, lintExpression, propertyNames } from './expr.js';
+import { evaluate, fromJson, toJson, truthy, lintExpression, propertyNames, propertyReads } from './expr.js';
 import { instantiate, Scope, scopeVar, pathOf } from './resolve.js';
 import { splitKey, qualify } from './catalog.js';
 import { localize } from './lang.js';
@@ -102,6 +102,9 @@ function cellOf(node) {
   for (let n = node; n; n = n.parent) if (n.fromFactory) return n;
   return null;
 }
+
+const COUNTER_STEPS = 5000;
+const loopMessage = (b) => `JSON UI binding loop detected: View bindings on property '${b.target_property_name}' form a cycle`;
 
 // A definition's own name, without its namespace ("common.slot" -> "slot").
 function defName(base) {
@@ -404,6 +407,7 @@ export class Session {
             child.madeByHost = !!request;
             if (request?.bag) child.creationBag = request.bag;
             for (const d of env.diags) (node.bindDiags ||= []).push(d);
+            child.joinedFront = front && !!container.rect;
             if (front) container.children.unshift(child);
             else container.children.push(child);
             while (container.children.length > max) front ? container.children.pop() : container.children.shift();
@@ -518,25 +522,54 @@ export class Session {
     // view bindings run until nothing changes (CN-36). The client passes a changed value on to the bindings that read
     // it, and past 19 steps it stops passing it and logs a loop, cycle or not (NB-150).
     let rounds = 0, last = [];
-    const settled = views.filter((v) => this.readsItsOwnLastResult(v));
-    const pending = views.filter((v) => !settled.includes(v));
+    const counted = new Set(views.filter((v) => this.ownReads(v)).map((v) => `${v.node.uid} ${v.b.target_property_name}`));
+    const bind = (v) => (counted.has(`${v.node.uid} ${v.b.target_property_name}`) ? this.bindCounter(v) : this.bindView(v.node, v.b));
     for (; rounds < 19; rounds++) {
-      last = pending.filter((v) => this.bindView(v.node, v.b));
+      last = views.filter(bind);
       if (!last.length) break;
     }
-    for (const v of pending) if (this.isSelfReference(v)) v.node.bindState.set(`self${v.i}`, v.node.bag.get(v.b.target_property_name));
-    if (rounds === 19) for (const v of last) this.diag(v.node, 'error', `JSON UI binding loop detected: View bindings on property '${v.b.target_property_name}' form a cycle`);
+    if (rounds === 19) for (const v of last) this.diag(v.node, 'error', loopMessage(v.b));
   }
 
-  isSelfReference({ node, b }) {
-    if (b.source_control_name || typeof b.source_property_name !== 'string') return false;
-    const names = propertyNames(b.source_property_name, this.varFn(node));
-    return names.length === 1 && names[0] === b.target_property_name;
+  ownReads({ node, b }) {
+    if (b.source_control_name || typeof b.source_property_name !== 'string') return 0;
+    return propertyReads(b.source_property_name, this.varFn(node)).filter((n) => n === b.target_property_name).length;
   }
 
-  readsItsOwnLastResult(view) {
-    const made = view.node.bindState.get(`self${view.i}`);
-    return made !== undefined && this.isSelfReference(view) && made === view.node.bag.get(view.b.target_property_name);
+  // A view whose target some view of the same control reads back runs only when something it reads has changed. Each
+  // place that names the target is a subscription of its own, and a branch ends 19 steps down with a log line while
+  // the subscriptions above it go on from the current value (NB-645).
+  bindCounter(view) {
+    const { node, b, i } = view;
+    const target = b.target_property_name, reads = this.ownReads(view);
+    const source = this.findSource(node, b);
+    const names = typeof b.source_property_name === 'string' ? propertyNames(b.source_property_name, this.varFn(node)) : [];
+    const input = JSON.stringify(names.filter((n) => reads === 0 || n !== target).map((n) => source?.bag?.get(n) ?? null));
+    const made = node.bindState.get(`counter${i}`);
+    if (made?.input === input && (!reads || made.value === node.bag.get(target))) {
+      this.reportCounter(view, made);
+      return false;
+    }
+    const state = { input, loops: 0, steps: 0 };
+    const run = (depth, subscriptions) => {
+      state.steps++;
+      if (!this.bindView(node, b)) return false;
+      if (depth === 19) { state.loops++; return true; }
+      for (let k = 0; k < subscriptions && state.steps < COUNTER_STEPS; k++) run(depth + 1, subscriptions);
+      return true;
+    };
+    let changed = false;
+    // the client computes the view once as it adds each subscription, so the first time runs with one, then two, ...
+    for (let added = made ? Math.max(1, reads) : 1; added <= Math.max(1, reads); added++) changed = run(0, Math.min(added, reads)) || changed;
+    state.value = node.bag.get(target);
+    node.bindState.set(`counter${i}`, state);
+    this.reportCounter(view, state);
+    return changed;
+  }
+
+  reportCounter({ node, b }, state) {
+    if (state.loops) this.diag(node, 'error', loopMessage(b));
+    if (state.steps >= COUNTER_STEPS) this.diag(node, 'error', t('The value of {prop} never settles, and an expression that names it more than once is computed up to 2^19 times for one change. Make the value stop changing [BND-30]', { prop: b.target_property_name }));
   }
 
   // Parse-time checks of a view binding, in the client's order. Each is logged and the binding is still kept (NB-145).

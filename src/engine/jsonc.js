@@ -52,20 +52,25 @@ export function parseJsonc(text) {
       out += c;
     }
   }
-  function value(partial) {
+  function value(key, inBag) {
     ws();
     const c = text[i];
-    if (c === '{') return object(partial);
+    if (c === '{') return object(undefined, key === 'property_bag' || key === 'property_bag_for_children');
     if (c === '[') return array();
     if (c === '"') return string();
     const m = /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i, i + 64));
-    if (m) { i += m[0].length; return Number(m[0]); }
+    if (m) {
+      i += m[0].length;
+      const v = Number(m[0]);
+      // 3.0 in a property bag stays a real, which #collection_length does not take as a count (NB-907)
+      return inBag && Number.isInteger(v) && /[.eE]/.test(m[0]) ? { k: 'num', v } : v;
+    }
     for (const [w, v] of [['true', true], ['false', false], ['null', null]]) {
       if (text.startsWith(w, i)) { i += w.length; return v; }
     }
     err('Unknown value');
   }
-  function object(partial) {
+  function object(partial, isBag = false) {
     i++;
     const obj = partial || {};
     ws();
@@ -78,7 +83,7 @@ export function parseJsonc(text) {
       ws();
       if (text[i] !== ':') err("Missing ':'");
       i++;
-      obj[k] = value();
+      obj[k] = value(k, isBag);
       ws();
       if (text[i] === ',') { i++; continue; }
       if (text[i] === '}') { i++; return obj; }

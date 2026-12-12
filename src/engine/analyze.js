@@ -10,16 +10,25 @@ import { t } from '../i18n.js';
 const NO_HOST = { globals: {}, collections: {}, factories: {} };
 const FRAMES_PER_SECOND = 20;
 
-export function analyzeScreen({ packs, root, host = NO_HOST, platform = 'desktop', measured = true, lang = null, measure, screen = { w: 427, h: 240 }, earlierHosts = [], seconds = 0 }) {
+export function analyzeScreen({ packs, root, host = NO_HOST, platform = 'desktop', measured = true, lang = null, measure, screen = { w: 427, h: 240 }, earlierHosts = [], seconds = 0, gridCellDelay = 0, textureSize }) {
   const cat = buildCatalog(packs, { measured });
   if (!cat.defs.has(root)) return { cat, findings: cat.diags.filter((d) => d.level !== 'info'), count: 0, texts: [], missing: true };
   const { tree, diags } = buildTree(cat, root, { platform: PLATFORMS[platform] || platform, hostVars: { ...(SCREEN_VARS[root] || {}), ...(host.hostVars || {}) } });
   const s = new Session(cat, tree, { measured, lang: lang && lang.size ? lang : null });
   let laid;
-  for (const given of [...earlierHosts, host]) { s.run(given); laid = layoutTree(tree, screen, { measure }); }
-  for (let frame = 0; frame < seconds * FRAMES_PER_SECOND; frame++) {
-    for (const node of laid) if (node.effVisible) s.anim.rendered(node);
-    if (s.advanceAnimations(1 / FRAMES_PER_SECOND).layout) laid = layoutTree(tree, screen, { measure });
+  const layout = () => { laid = layoutTree(tree, screen, { measure, textureSize }); };
+  const animate = (duration) => {
+    for (let frame = 0; frame < duration * FRAMES_PER_SECOND; frame++) {
+      for (const node of laid) if (node.effVisible) s.anim.rendered(node);
+      if (s.advanceAnimations(1 / FRAMES_PER_SECOND).layout) layout();
+    }
+  };
+  s.anim.gridCellDelay = gridCellDelay;
+  for (const given of [...earlierHosts, { ...host, seconds }]) {
+    s.run(given);
+    layout();
+    if (given.event) s.anim.dispatch(given.event);
+    animate(given.seconds ?? 0);
   }
   const findings = [...cat.diags.filter((d) => d.level !== 'info'), ...diags];
   let count = 0;

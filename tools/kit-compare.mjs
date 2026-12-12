@@ -6,8 +6,9 @@ import { hudHost } from '../src/engine/host.js';
 import { createMeasure } from '../src/engine/font.js';
 import { parseLang } from '../src/engine/lang.js';
 import { parseUiTree, compareTrees } from '../src/engine/uitree.js';
+import { readArchive } from './brarchive.mjs';
 
-const USAGE = 'usage: node tools/kit-compare.mjs --vanilla <resource_pack dir> --packs <packs dir> --runs <runs dir> [--lang <file>] [--seconds <animation time before comparing, 26.8>] [--only id,id] [--json]';
+const USAGE = 'usage: node tools/kit-compare.mjs --vanilla <resource_pack dir> --packs <packs dir> --runs <runs dir> [--lang <file>] [--textures <ui.brarchive>] [--seconds <animation time before comparing, 26.8>] [--only id,id] [--json]';
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
 if (!opt('vanilla') || !opt('packs') || !opt('runs')) { console.error(USAGE); process.exit(2); }
@@ -37,6 +38,12 @@ const hostPack = (namespace) => ({
   },
 });
 
+const uiTextures = opt('textures') ? readArchive(opt('textures')) : {};
+const textureSize = (texture) => {
+  const png = uiTextures[`${String(texture).replace(/^textures\/ui\//, '')}.png`];
+  return png ? [png.readUInt32BE(16), png.readUInt32BE(20)] : null;
+};
+
 const vanilla = { name: 'vanilla', files: readUi(opt('vanilla')), vanilla: true };
 const measure = createMeasure(JSON.parse(fs.readFileSync(new URL('../data/font-metrics.json', import.meta.url), 'utf8')), {});
 const only = opt('only')?.split(',');
@@ -54,9 +61,11 @@ const results = ids.map((id) => {
   for (const file of [opt('lang'), path.join(lowerDir, 'texts/en_US.lang'), path.join(packDir, 'texts/en_US.lang'), ...(opt('lang') ? [lowerDir, packDir].map((dir) => path.join(dir, 'texts', path.basename(opt('lang')))) : [])]) readLang(file, lang);
   const packs = [vanilla, ...(fs.existsSync(lowerDir) ? [{ name: 'lower', files: readUi(lowerDir) }] : []), { name: id, files: readUi(packDir) }, hostPack(namespace)];
   try {
-    const shown = [hudById[id] ?? {}].flat().map((hud) => ({ ...hudHost(hud), assumeHidden: false }));
-    const host = shown.at(-1);
-    const run = analyzeScreen({ packs, root: 'kit_host.screen', host, earlierHosts: [...shown, host], seconds: Number(opt('seconds') ?? 26.8), measure, lang, screen: client.screen });
+    const states = [hudById[id] ?? {}].flat();
+    const shown = states.map((hud) => ({ ...hudHost(hud), assumeHidden: false, seconds: hud.seconds, event: hud.event }));
+    const { seconds = 26.8, ...host } = shown.at(-1);
+    const { gridCellDelay } = states.at(-1);
+    const run = analyzeScreen({ packs, root: 'kit_host.screen', host, earlierHosts: [...shown.slice(0, -1), host, host], seconds: Number(opt('seconds') ?? seconds), gridCellDelay, measure, lang, screen: client.screen, textureSize });
     return { id, ...compareTrees(client, run.tree.children[0]) };
   } catch (error) {
     return { id, error: String(error.stack).split('\n').slice(0, 3).join(' ') };

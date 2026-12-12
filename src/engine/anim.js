@@ -157,6 +157,7 @@ export class AnimRuntime {
     this.clocks = new Map();
     this.touched = new Set();
     this.layoutDirty = false;
+    this.gridCellDelay = 0;
     this.textureSize = () => null;
   }
 
@@ -209,7 +210,8 @@ export class AnimRuntime {
       const inst = this.instance(def, node);
       // every cell of a grid copies the template's first animation and shares the ones its next names, so the cells
       // all advance the same elapsed time (NB-352, measured in kb3-grid-next)
-      if (inGrid && !copied) inst.clock = this.sharedClock(`${inGrid} ${comp.originals.length} ${key ?? ''}`);
+      if (inGrid && copied) inst.clock.elapsed = -this.gridCellDelay;
+      if (inGrid && !copied) inst.clock =this.sharedClock(`${inGrid} ${comp.originals.length} ${key ?? ''}`);
       if (key && !copied) names.set(key, inst);
       if (def.next) {
         if (!def.next.startsWith('@')) this.diag(node, t("next '{next}' does not start with @", { next: def.next }));
