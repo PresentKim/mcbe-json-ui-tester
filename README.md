@@ -26,7 +26,7 @@ An experimental tool that runs Minecraft Bedrock Edition resource pack JSON UI (
 | Expressions | Type an expression and a property bag to see the value and its traps |
 | Item icons | Draws `#item_id_aux` (numeric ID × 65536 + data) of `inventory_item_renderer` and chest slots as vanilla item icons, blocks as isometric cubes |
 
-Checks: the expression evaluator agrees with all 42 results of the Cinnabar evaluator and the client rules measured on Windows 1.26.65.1; size expressions agree in 18 cases. Real server packs (13 form layouts, a 93 button split screen, a chest machine window, a HUD sidebar, 5 stacked resource packs) run without resolve errors. There are 206 tests.
+Checks: the expression evaluator agrees with all 42 results of the Cinnabar evaluator and the client rules measured on Windows 1.26.65.1; size expressions agree in 18 cases. Real server packs (13 form layouts, a 93 button split screen, a chest machine window, a HUD sidebar, 5 stacked resource packs) run without resolve errors. A view binding's `source_control_name` follows the creation order measured on Windows 1.26.70.3: a control made after the reader is not found and gives the client's `JSON UI control name could not be resolved` error (BND-25). There are 241 tests.
 
 ## 2. Usage
 
@@ -90,7 +90,7 @@ Prints the diagnostics and the visible labels (text and position) and exits with
 npm test
 ```
 
-206 tests on `node:test`. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
+241 tests on `node:test`. Rules read from the client code are in the `engine-code`, `layout-code`, `controls`, `anim`, `text`, `input`, `render-rules` and `lang` tests; `i18n` checks that every page and diagnostic message has a Korean translation.
 
 ## 3. Rule IDs and sources
 

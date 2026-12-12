@@ -256,15 +256,27 @@ function applyPathKey(defs, ns, key, body, where, diag) {
   const def = defs.get(`${ns}.${parts[0]}`);
   if (!def) { diag('warn', t('{key}: the path key has no starting definition [FILE-27]', { key }), where); return; }
   let node = def.props;
+  let hitKey = null;
   for (const seg of parts.slice(1)) {
     const kids = Array.isArray(node.controls) ? node.controls : [];
     const hit = kids.find((el) => controlName(el) === seg);
     if (!hit) {
       def.pathKeys = def.pathKeys || [];
-      def.pathKeys.push({ path: parts.slice(1), body: clone(body), where });
+      def.pathKeys.push({ path: parts.slice(1), body: clone(body), where, key });
       return; // may live in an inherited subtree; applied at resolve time
     }
     node = hit[Object.keys(hit)[0]];
+    hitKey = Object.keys(hit)[0];
   }
-  deepMerge(node, body);
+  mergeWithModifications(node, body, { id: key, base: hitKey ? splitKey(hitKey).base : def.base, ns, where, diag });
+}
+
+// Merges a path key body into the control it names. Its "modifications" run against that control's own
+// arrays, as they do on a definition: a path key is how a pack inserts into a nested vanilla control (MOD-02, FILE-20).
+export function mergeWithModifications(node, body, { id, base, ns, where, diag, opts }) {
+  const own = clone(body);
+  const mods = own.modifications;
+  delete own.modifications;
+  deepMerge(node, own);
+  if (mods !== undefined) applyModifications({ id, props: node, base: base ? qualify(base, ns) : null }, mods, where, diag, opts);
 }

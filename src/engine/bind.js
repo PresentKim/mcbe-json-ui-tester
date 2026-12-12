@@ -157,6 +157,7 @@ export class Session {
   run(host) {
     this.host = host;
     this.tick++;
+    this.runCount = (this.runCount || 0) + 1;
     walk(this.tree, (n) => { n.bindDiags = [...(n.animDiags || [])]; });
     // A tick runs frames until visibility settles: a layout shown in one frame runs its
     // "visible" bindings in the next one, as the game does over its next frames.
@@ -175,6 +176,7 @@ export class Session {
       if (frame > 0) this.tick++;
     }
     walk(this.tree, (n) => { this.checkCollectionProps(n); this.checkFormButtonLength(n); });
+    if (this.opts.measured) { this.numberTree(); walk(this.tree, (n) => this.checkNameResolution(n)); }
     return this.tree;
   }
 
@@ -371,7 +373,8 @@ export class Session {
             }
             if (!tmpl) return;
             let { name, base } = splitKey(tmpl.startsWith('@') ? tmpl : tmpl.includes('@') ? tmpl : '@' + tmpl);
-            if (!name) name = role || node.name + '_item';
+            // a control_name cell takes the template definition's name: the 1.26.70.3 log names SkyGear's cells 'match_move'
+            if (!name) name = role || (info.control_name && base ? base.split('.').pop() : node.name + '_item');
             const scope = new Scope(node.scope, `factory:${info.name}`);
             for (const [k, v] of Object.entries(this.host.factories?.[info.name]?.vars || {})) scope.declare(k, v);
             if (Array.isArray(info.vars)) for (const v of info.vars) {
@@ -383,6 +386,7 @@ export class Session {
             const env = { diags: [], ns: node.ns };
             const child = instantiate(this.cat, qualify(base, node.ns), name, {}, scope, node, env);
             child.fromFactory = true;
+            child.bornRun = this.runCount;
             child.factoryIndex = i;
             child.madeBy = 'factory';
             child.madeByHost = !!this.host.factories?.[info.name];
@@ -431,6 +435,7 @@ export class Session {
       const env = { diags: [], ns: node.ns };
       const child = instantiate(this.cat, qualify(base || name, node.ns), `${name || 'grid_item'}${i}`, {}, node.scope, node, env);
       child.fromFactory = true;
+      child.bornRun = this.runCount;
       child.factoryIndex = i;
       child.madeBy = 'grid';
       node.children.push(child);
@@ -441,23 +446,19 @@ export class Session {
   // ---------- bindings ----------
   bindAll() {
     const views = [];
+    if (this.opts.measured) this.numberTree();
     walk(this.tree, (node) => {
       const bs = node.props.bindings;
       node.droppedBindings = false;
       if (bs === undefined) return;
       if (!Array.isArray(bs)) { this.diag(node, 'error', 'Must define bindings as an array.'); return; }
-      // measured: a view expression without any #property drops the whole array (BND-05)
-      if (this.opts.measured) {
-        for (const b of bs) {
-          if (isObj(b) && b.binding_type === 'view' && typeof b.source_property_name === 'string' && !b.source_property_name.includes('#')) {
-            this.diag(node, 'error', t("Must define a source property name in the binding! The expression has no '#', so every binding of this control was dropped [BND-05]"));
-            node.droppedBindings = true;
-          }
-        }
-        if (node.droppedBindings) return;
-      }
       bs.forEach((b, i) => {
         if (!isObj(b) || elementIgnored(b, node)) return;
+        // a view expression without any #property: only this binding fails, the rest of the array still runs (BND-05)
+        if (b.binding_type === 'view' && typeof b.source_property_name === 'string' && b.source_property_name !== '' && !b.source_property_name.includes('#')) {
+          this.diag(node, 'error', t("Must define a source property name in the binding! The expression has no '#', so this binding does nothing [BND-05]"));
+          return;
+        }
         let type = b.binding_type ?? 'global';
         if (!TYPES.includes(type)) { this.diag(node, 'warn', t("Unknown binding_type '{type}', read as global [BND-22]", { type })); type = 'global'; }
         if (type === 'none') return;
@@ -610,7 +611,26 @@ export class Session {
     };
   }
 
-  findSource(node, b) {
+  // Creation order. A view binding finds its source_control_name once, as the reading control is made, and the
+  // client makes controls depth first: the controls made before it (ancestors, earlier siblings and their
+  // subtrees) and its own subtree are there, later ones are not (1.26.70.3: "JSON UI control name could not be
+  // resolved" when the named control came after the reader, gone once it moved in front). Factory and grid
+  // cells made by a later host update come after everything that was there.
+  numberTree() {
+    let i = 0;
+    const late = [];
+    const visit = (n, lateBranch) => {
+      if (n.ignored) return;
+      const isLate = lateBranch || (n.bornRun !== undefined && n.bornRun > 1);
+      if (isLate) { late.push(n); n.order = Infinity; n.orderEnd = Infinity; for (const c of n.children) visit(c, true); return; }
+      n.order = i++;
+      for (const c of n.children) visit(c, false);
+      n.orderEnd = i - 1;
+    };
+    visit(this.tree, false);
+  }
+
+  findSource(node, b, ordered = this.opts.measured) {
     const scn = b.source_control_name;
     if (!scn) return node;
     let sib = !!b.resolve_sibling_scope, anc = !!b.resolve_ancestor_scope;
@@ -619,15 +639,26 @@ export class Session {
       for (let n = node.parent; n; n = n.parent) if (n.name === scn) return n;
       return null;
     }
+    const made = (n) => !ordered || node.orderEnd === undefined || n.order === undefined || n.order <= node.orderEnd;
     const start = sib ? node.parent : this.tree;
     if (!start) return null;
     const q = [start];
     while (q.length) {
       const n = q.shift();
-      if (n.name === scn) return n;
+      if (n.name === scn && made(n)) return n;
       for (const c of n.children) if (!c.ignored) q.push(c);
     }
     return null;
+  }
+
+  checkNameResolution(node) {
+    const bs = node.props?.bindings;
+    if (!Array.isArray(bs)) return;
+    for (const b of bs) {
+      if (!isObj(b) || elementIgnored(b, node) || b.binding_type !== 'view' || !b.source_control_name || b.resolve_ancestor_scope) continue;
+      if (this.findSource(node, b, true) || !this.findSource(node, b, false)) continue;
+      this.diagOnce(node, 'error', t("JSON UI control name could not be resolved: '{name}' (referenced by control '{control}'). The control named '{name}' is made after this one, so the binding reads nothing. Put it before this control (an earlier sibling or an ancestor's earlier sibling) or inside it [BND-25, measured 1.26.70.3]", { name: b.source_control_name, control: node.name }));
+    }
   }
 
   bindView(node, b) {
@@ -637,7 +668,7 @@ export class Session {
     if (!src.includes('#')) { this.diag(node, 'error', 'Must define a source property name in the binding!'); return false; }
     const source = this.findSource(node, b);
     if (!source) {
-      if (!node.missingSourceReported) { this.diag(node, 'warn', t("source_control_name '{name}' not found", { name: b.source_control_name })); node.missingSourceReported = true; }
+      if (!node.missingSourceReported && !(this.opts.measured && this.findSource(node, b, false))) { this.diag(node, 'warn', t("source_control_name '{name}' not found", { name: b.source_control_name })); node.missingSourceReported = true; }
       return false;
     }
     const named = !!b.source_control_name;

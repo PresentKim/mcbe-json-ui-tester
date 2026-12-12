@@ -2,7 +2,7 @@
 // Rules: FILE-06..19, FILE-33..38, FILE-43, CN-14..CN-25.
 
 import { evaluate, fromJson, toJson, truthy, NULL } from './expr.js';
-import { splitKey, qualify } from './catalog.js';
+import { splitKey, qualify, applyModifications } from './catalog.js';
 import { CONTROL_TYPES, RENDERERS } from './controls.js';
 import { t } from '../i18n.js';
 
@@ -176,7 +176,19 @@ export function instantiate(cat, ref, name, inline, parentScope, parent, env, pe
     if (v === null) continue; // inline null keeps the base value (CN-24)
     props[k] = v;
   }
-  for (const p of pending) if (p.path.length === 0) Object.assign(props, p.body);
+  for (const p of pending) if (p.path.length === 0) {
+    // a path key reaching into an inherited subtree; its modifications act on this control's arrays
+    const own = { ...p.body };
+    const mods = own.modifications;
+    delete own.modifications;
+    Object.assign(props, own);
+    if (mods !== undefined) {
+      const target = { ...props };
+      for (const k of ['controls', 'bindings', 'button_mappings', 'anims']) if (Array.isArray(target[k])) target[k] = [...target[k]];
+      applyModifications({ id: p.key || name, props: target, base: flat.chain[0] || null }, mods, p.where, (lv, m) => diag(lv, m));
+      Object.assign(props, target);
+    }
+  }
 
   const node = {
     uid: nextId++, name, parent, defId: flat.chain[0] || null, chain: flat.chain,
