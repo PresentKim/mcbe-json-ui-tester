@@ -156,7 +156,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 | `test/golden/`, `tools/golden-kit.mjs` | 클라이언트에서 잰 사례와 그것을 띄우는 측정용 팩 | — |
 | `src/engine/uitree.js`, `tools/kit-compare.mjs` | 실행 중인 클라이언트에서 읽은 컨트롤 트리와 비교 | - |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | 바닐라 화면 전수 실행과 그 기준선 | — |
-| `tools/sync-rules.mjs`, `data/rules.json` | Bedrock 개발 위키의 가이드 규칙 스냅숏 | — |
+| `tools/sync-rules.mjs`, `data/rules.json` | MCBE 개발 위키의 가이드 규칙 스냅숏 | — |
 | `.github/workflows/pages.yml` | 테스트, 바닐라 전수 실행 기준선 검사, 규칙 검사, `main`에 올 때마다 GitHub Pages 배포 | — |
 
 ## 6. 바닐라 파일
