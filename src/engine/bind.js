@@ -11,6 +11,7 @@ import { findByName, scrollToEdge } from './layout.js';
 import { t } from '../i18n.js';
 import { jsonBool, jsonInt } from './controls.js';
 
+const BOOL_TARGETS = new Set(['#visible', '#enabled']);
 const ANIM_EFF = ['alpha', 'clip_ratio', 'color', 'uv', 'uv_size'];
 
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -208,7 +209,7 @@ export class Session {
   }
 
   prepareBags() {
-    const setup = (node, inherited) => {
+    const setup = (node, inherited, rowKeys) => {
       if (!node.bag) {
         node.bag = new Map();
         for (const [k, v] of Object.entries(isObj(node.props.property_bag) ? node.props.property_bag : {})) {
@@ -223,13 +224,15 @@ export class Session {
       const next = new Map(inherited);
       // engine factories hand the made control a creation bag (form title/body: CN-60)
       if (node.creationBag) for (const [k, v] of Object.entries(node.creationBag)) next.set(k, fromJson(v));
-      for (const [k, v] of next) if (!node.bag.has(k)) node.bag.set(k, v);
+      for (const [k, v] of next) if (!node.bag.has(k)) { node.bag.set(k, v); if (rowKeys.has(k)) (node.rowKeys ||= new Set()).add(k); }
+      // the controls inside a chat row get the line, the row itself does not (measured, kits jui70-kn-2, jui70-kn-5)
+      for (const [k, v] of Object.entries(node.rowBag || {})) { next.set(k, fromJson(v)); rowKeys = new Set([...rowKeys, k]); }
       if (isObj(node.props.property_bag_for_children)) {
         for (const [k, v] of Object.entries(node.props.property_bag_for_children)) next.set(k, fromJson(v));
       }
-      for (const c of node.children) if (!c.ignored) setup(c, next);
+      for (const c of node.children) if (!c.ignored) setup(c, next, rowKeys);
     };
-    setup(this.tree, new Map());
+    setup(this.tree, new Map(), new Set());
   }
 
   radioGroup(node) {
@@ -298,13 +301,14 @@ export class Session {
   // ---------- factories ----------
   factoryInfo(node) {
     const p = node.props;
+    const writtenNames = (written, resolved) => (Array.isArray(written) ? written : resolved);
     if (p.type === 'factory' && (p.control_name || p.control_ids)) {
-      return { name: node.name, direct: true, control_name: p.control_name, control_ids: p.control_ids, max: p.max_children_size, vars: p.factory_variables, insert: p.insert_location };
+      return { name: node.name, direct: true, control_name: p.control_name, control_ids: p.control_ids, max: p.max_children_size, vars: writtenNames(node.raw?.factory_variables, p.factory_variables), insert: p.insert_location };
     }
     if (isObj(p.factory)) {
       const f = p.factory;
       if (!f.name) this.diag(node, 'error', 'JSON UI parse failure: The factory name should not be empty!');
-      return { name: f.name || node.name, control_name: f.control_name, control_ids: f.control_ids, max: f.max_children_size, vars: f.factory_variables, insert: f.insert_location };
+      return { name: f.name || node.name, control_name: f.control_name, control_ids: f.control_ids, max: f.max_children_size, vars: writtenNames(node.raw?.factory?.factory_variables, f.factory_variables), insert: f.insert_location };
     }
     return null;
   }
@@ -363,6 +367,17 @@ export class Session {
     return false;
   }
 
+  // A control made by control_ids does not see the variables of the factory's own control, and a value that another
+  // factory passed with factory_variables can still be there (COL-29).
+  sharedFactoryScope(node) {
+    if (!this.factoryScope) {
+      let outer = node.scope;
+      while (outer.parent && outer.label !== 'host') outer = outer.parent;
+      this.factoryScope = new Scope(outer, 'factories');
+    }
+    return this.factoryScope;
+  }
+
   expandFactories() {
     let changed = false;
     const visit = (node) => {
@@ -372,7 +387,7 @@ export class Session {
         const roles = this.wantedRoles(node, info);
         if (node.bag.has('#collection_length')) node.bag.set('#collection_number_size', fromJson(roles.length));
         const request = this.hostRequest(node, info);
-        const key = JSON.stringify(roles) + JSON.stringify(request?.vars || {});
+        const key = JSON.stringify([roles, request?.vars, request?.rowBags]);
         if (node.factoryKey !== key) {
           node.factoryKey = key;
           const requested = !!request && !node.bag.has('#collection_length');
@@ -383,19 +398,20 @@ export class Session {
           const declaredChildren = requested ? [] : node.children.filter((c) => !c.ignored);
           const declared = declaredChildren.length;
           let nextIndex = declared ? (declaredChildren.at(-1).props.collection_index ?? -1) + 1 : 0;
-          roles.slice(declared).forEach((role) => {
+          roles.slice(declared).forEach((role, n) => {
             const i = nextIndex++;
             const tmpl = info.control_name || (isObj(info.control_ids) ? info.control_ids[role] : null);
             if (typeof tmpl !== 'string') return;
             let { name, base } = splitKey(tmpl.includes('@') ? tmpl : '@' + tmpl);
             name = request?.name || role || name || (base ? defName(base) : `${node.name}_item`);
-            const scope = new Scope(node.scope, `factory:${info.name}`);
+            const shared = this.opts.measured && !info.control_name ? this.sharedFactoryScope(node) : null;
+            const scope = new Scope(shared ?? node.scope, `factory:${info.name}`);
             for (const [k, v] of Object.entries(request?.vars || {})) scope.declare(k, v);
             if (Array.isArray(info.vars)) for (const v of info.vars) {
               if (typeof v !== 'string') { this.diag(node, 'error', 'JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.'); continue; }
               const val = node.scope.lookup(v);
               if (val === undefined) this.diag(node, 'warn', `Expected variable not found in ancestor tree: '${v}'`);
-              else scope.declare(v, val);
+              else { scope.declare(v, val); shared?.declare(v, val); }
             }
             const env = { diags: [], ns: node.ns };
             const child = instantiate(this.cat, qualify(base, node.ns), name, {}, scope, container, env);
@@ -407,6 +423,7 @@ export class Session {
             child.madeBy = 'factory';
             child.madeByHost = !!request;
             if (request?.bag) child.creationBag = request.bag;
+            child.rowBag = request?.rowBags?.[n];
             for (const d of env.diags) (node.bindDiags ||= []).push(d);
             child.joinedFront = front && !!container.rect;
             if (front) container.children.unshift(child);
@@ -466,6 +483,7 @@ export class Session {
     if (node.factoryKey === key) return false;
     node.factoryKey = key;
     node.gridDims = dims;
+    if (measured) node.gridCount = count;
     const { name, base } = splitKey(p.grid_item_template.includes('@') ? p.grid_item_template : '@' + p.grid_item_template);
     const ref = qualify(base || name, node.ns);
     // every cell keeps the template definition's name; the client copies the template and never renames it (NB-126)
@@ -862,6 +880,8 @@ export class Session {
     }
     const named = !!b.source_control_name;
     const prop = (n) => {
+      // a row that reads its line from a control inside it never matched (measured, kit jui70-kn-5)
+      if (source !== node && node.rowBag && source.rowKeys?.has(n)) return fromJson('');
       const v = source.rawAnswers?.get(n) ?? source.bag?.get(n);
       if (v !== undefined) return v;
       // the client reads a view binding only from the source control's property bag (NB-149); CN-36 also read the screen controller
@@ -877,7 +897,7 @@ export class Session {
     if (r.error) {
       const hints = lintExpression(src);
       if (!node.reportedExpr) { this.diag(node, 'error', `JSON UI parse failure: Invalid expression. ${src}${hints.length ? ' — ' + hints.join(' / ') : ''}`); node.reportedExpr = true; }
-      return false;
+      return BOOL_TARGETS.has(tgt) && this.write(node, tgt, fromJson(null));
     }
     node.rawAnswers?.delete(tgt);
     return this.write(node, tgt, r.value);
@@ -907,6 +927,8 @@ export class Session {
             return '';
           } else return toJson(v);
         }
+        // a bound value that is null or not a boolean reads as the default true, not as the literal (NB-617)
+        if (v !== undefined && BOOL_TARGETS.has(bindName) && this.opts.measured && node.boundKeys?.has(bindName)) return true;
         return this.literalProp(node, prop);
       };
       eff.visible = pick('#visible', 'visible', 'bool');
@@ -919,7 +941,8 @@ export class Session {
       eff.alpha = (onlyBound('#alpha') ? pick('#alpha', 'alpha', 'num') : this.literalProp(node, 'alpha')) ?? 1;
       if (this.opts.measured && node.boundKeys?.has('#alpha')) eff.alpha = eff.alpha >= 1 ? 1 : eff.alpha <= 0 ? 0 : eff.alpha; // C-45 note in inspector
       eff.clip_ratio = pick('#clip_ratio', 'clip_ratio', 'num') ?? 1;
-      eff.text = pick('#text', 'text', 'text');
+      const lineOnly = node.rowKeys?.has('#text') && !node.boundKeys?.has('#text') && p.text !== '#text';
+      eff.text = lineOnly ? this.literalProp(node, 'text') : pick('#text', 'text', 'text');
       if (p.type === 'label' && jsonBool(p.localize, true) && this.opts.lang) {
         eff.sourceText = eff.text;
         eff.text = localize(eff.text, this.opts.lang);
