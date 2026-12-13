@@ -115,7 +115,7 @@ export function hudHost(h) {
   const factories = { subtitle_container_factory: { roles: ['subtitle_container'], vars: { $subtitle_anchor: 'top_right', $subtitle_offset: [0, 50], $subtitle_panel_anchor: 'top_right' } } };
   if (h.title && !h.titleCleared) factories.hud_title_text_factory = { roles: ['hud_title_text'], vars: { $title_text: h.title, $subtitle_text: h.subtitle ?? '' } };
   if (h.actionbar) factories.hud_actionbar_text_factory = { roles: ['hud_actionbar_text'], vars: { $actionbar_text: { __string: true, __rawtext: true, value: h.actionbar } } };
-  if (h.chat?.length) factories.chat_item_factory = { name: 'chat_grid_item', roles: h.chat.map(() => 'chat_item'), vars: {} };
+  if (h.chat?.length) factories.chat_item_factory = { name: 'chat_grid_item', roles: h.chat.map(() => 'chat_item'), vars: {}, rowBags: h.chat.map((line) => ({ '#text': line })) };
   return {
     globals: {
       '#hud_title_text_string': h.title ?? '', '#hud_subtitle_text_string': h.subtitle ?? '',

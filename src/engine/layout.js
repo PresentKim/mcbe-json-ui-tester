@@ -117,15 +117,15 @@ export function layoutTree(root, screen, opts = {}) {
 
   // Lays out node inside a parent of size (pw, ph); returns [w, h].
   const cache = new Map();
-  function measureNode(node, pw, ph, siblingMax, forced) {
-    const key = `${node.uid}:${pw}:${ph}:${siblingMax?.[0] ?? 0}:${siblingMax?.[1] ?? 0}:${forced ? forced.join() : ''}`;
+  function measureNode(node, pw, ph, siblingMax, forced, inherited) {
+    const key = `${node.uid}:${pw}:${ph}:${siblingMax?.[0] ?? 0}:${siblingMax?.[1] ?? 0}:${forced ? forced.join() : ''}:${inherited ? inherited.join() : ''}`;
     const hit = cache.get(key);
     if (hit) { node.size = hit.size.slice(); node.kidsLayout = hit.kids; return node.size; }
-    const r = measureNodeRaw(node, pw, ph, siblingMax, forced);
+    const r = measureNodeRaw(node, pw, ph, siblingMax, forced, inherited);
     cache.set(key, { size: r.slice(), kids: node.kidsLayout });
     return r;
   }
-  function measureNodeRaw(node, pw, ph, siblingMax, forced) {
+  function measureNodeRaw(node, pw, ph, siblingMax, forced, inherited) {
     const { res, specs } = sizeOf(node, pw, ph, siblingMax);
     for (const ax of [0, 1]) if (isInSizeCycle(node, ax)) { res[ax] = 0; specs[ax] = { kind: 'forced' }; }
     // a scroll view's engine sizes its scrollbar box (sizeScrollBoxes)
@@ -147,8 +147,9 @@ export function layoutTree(root, screen, opts = {}) {
       }
       [w, h] = res;
     }
-    w = clamp(node, w, 0, envOf(0));
-    h = clamp(node, h, 1, envOf(1));
+    // min_size and max_size are not applied again to a size taken from the siblings (measured, kit jui70-kn-1)
+    if (inherited?.[0] === undefined) w = clamp(node, w, 0, envOf(0));
+    if (inherited?.[1] === undefined) h = clamp(node, h, 1, envOf(1));
     node.size = [w, h];
     if (needKids && (w !== kidsW || h !== kidsH)) layoutChildren(node, w, h);
     return [w, h];
@@ -174,7 +175,7 @@ export function layoutTree(root, screen, opts = {}) {
     const inherited = inheritedSizes(kids, (c) => measureNode(c, w, h, sibMax));
     const measureKid = (c, forced) => {
       const own = inherited.get(c);
-      return measureNode(c, w, h, sibMax, own || forced ? [forced?.[0] ?? own?.[0], forced?.[1] ?? own?.[1]] : undefined);
+      return measureNode(c, w, h, sibMax, own || forced ? [forced?.[0] ?? own?.[0], forced?.[1] ?? own?.[1]] : undefined, own);
     };
     const placed = [];
     if (node.props.type === 'stack_panel') {
@@ -240,7 +241,9 @@ export function layoutTree(root, screen, opts = {}) {
       const step =[0, 1].map((ax) => (ax === rescaling ? cell[ax] : slot[ax]));
       const start = [0, 1].map((ax) => (ax === rescaling && cell[ax] > 0 ? 0.5 * (own[ax] % cell[ax]) : 0));
       kids.forEach((c, i) => {
-        const position = template ? [i % columns, Math.floor(i / columns)] : [0, 1].map((ax) => jsonInt(c.props.grid_position?.[ax], 0));
+        // a declared child past the cell count keeps the index -1 (NB-324)
+        const index = i < (node.gridCount ?? Infinity) ? i : -1;
+        const position = template ? [index % columns, Math.trunc(index / columns)] : [0, 1].map((ax) => jsonInt(c.props.grid_position?.[ax], 0));
         const filled = unsized(c).map((open, ax) => (open ? slot[ax] : undefined));
         const size = filled.some((v) => v !== undefined) ? measureKid(c, filled) : measured[i];
         const at = position.map((n, ax) => start[ax] + n * step[ax]);
@@ -568,8 +571,14 @@ function sizesByChildrenSizedByIt(node, ax) {
   return has(specOf(node)[ax], units) && node.children.some((c) => !c.ignored && has(specOf(c)[ax], ['%']));
 }
 
+// A control sized by its children waits on a child that is never solved, so it is never solved either.
+function waitsOnCycle(node, ax) {
+  if (sizesByChildrenSizedByIt(node, ax)) return true;
+  return has(specOf(node)[ax], ['%c', '%cm']) && node.children.some((c) => !c.ignored && waitsOnCycle(c, ax));
+}
+
 function isInSizeCycle(node, ax) {
-  return sizesByChildrenSizedByIt(node, ax) || (!!node.parent && has(specOf(node)[ax], ['%']) && sizesByChildrenSizedByIt(node.parent, ax));
+  return waitsOnCycle(node, ax) || (!!node.parent && has(specOf(node)[ax], ['%']) && sizesByChildrenSizedByIt(node.parent, ax));
 }
 
 function findUnsolvable(nodes) {
