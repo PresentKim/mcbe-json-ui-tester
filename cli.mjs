@@ -6,7 +6,7 @@
 //                [--platform desktop|pocket] [--show-vanilla] [--no-vanilla-split] [--explain]
 //                [--content-log saved.log]
 //   Findings that vanilla alone also gives are counted apart (origin "vanilla" in --json). --explain adds what
-//   each cited rule of the guide says (data/rules.json, from PresentKim/bedrock-research). --content-log compares
+//   each cited rule of the guide says (data/rules.json, from mcbe-dev/wiki). --content-log compares
 //   with the client's own log of the same screen: - lines the tester misses, + lines it expects that the client did not print.
 //   slots.json (chest host): [{ "name": "...", "id_aux": 65536, "count": 1, "durability": 0 }, ...] by slot index
 import fs from 'node:fs';

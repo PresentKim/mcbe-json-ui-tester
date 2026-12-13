@@ -1,5 +1,5 @@
-// Every rule the tester cites has to be a rule of the guide (PresentKim/bedrock-research), as data/rules.json has it.
-// Refresh the snapshot with: node tools/sync-rules.mjs <bedrock-research dir>
+// Every rule the tester cites has to be a rule of the guide (mcbe-dev/wiki), as data/rules.json has it.
+// Refresh the snapshot with: node tools/sync-rules.mjs <wiki dir>
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ test('every cited rule ID is a rule of the guide', () => {
   assert.deepEqual(missing, []);
 });
 
-test('the snapshot names the bedrock-research commit it came from', () => {
-  assert.equal(snapshot.source.repo, 'PresentKim/bedrock-research');
+test('the snapshot names the mcbe-dev/wiki commit it came from', () => {
+  assert.equal(snapshot.source.repo, 'mcbe-dev/wiki');
   assert.match(snapshot.source.commit, /^[0-9a-f]{40}$/);
 });

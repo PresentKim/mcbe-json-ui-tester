@@ -3,7 +3,7 @@
 // Line prefixes in a saved log ("12:00:01[UI][error]-") are dropped before comparing.
 
 // Each pattern matches the part of a finding (or a log line) that the client prints, from the start. They follow the
-// format strings in the client's code (bedrock-research native-binary/json-ui-1.26.70.3/messages.json); a tester
+// format strings in the client's code (mcbe-dev/wiki native-binary/json-ui-1.26.70.3/messages.json); a tester
 // finding may add its own explanation after the client's words.
 const Q = "'[^']*'";
 export const CLIENT_FORMATS = [

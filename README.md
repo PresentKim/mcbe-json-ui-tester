@@ -4,7 +4,7 @@ English | [한국어](./README.ko.md)
 
 An experimental tool that runs Minecraft Bedrock Edition resource pack JSON UI (`ui/*.json`) without the game. It stacks your resource pack on the vanilla UI, draws the screen, evaluates bindings and expressions, and reports engine error messages and common traps as diagnostics. It has a browser GUI and a command line (`cli.mjs`).
 
-**Try it: <https://presentkim.github.io/mcbe-json-ui-tester/>**
+**Try it: <https://json-ui-tester.mcbe.dev/>**
 
 > Vanilla baseline v1.26.50.4 (`Mojang/bedrock-samples` commit `46ba6ea`). **The results are not game behavior.** The engine rules come from documentation, decompiled client code and in-game measurements, so the tool differs from the game wherever a rule is wrong or still unknown. Check the final result in the game.
 
@@ -32,7 +32,7 @@ Checks: the expression evaluator agrees with all 42 results of the Cinnabar eval
 
 ### 2.1 On the web
 
-Open <https://presentkim.github.io/mcbe-json-ui-tester/>. Vanilla UI comes from `Mojang/bedrock-samples` on GitHub (207 UI files first, textures when used). "Add my resource pack folder" picks your pack root (the folder with `ui/` and `textures/`). Your pack files never leave the browser.
+Open <https://json-ui-tester.mcbe.dev/>. Vanilla UI comes from `Mojang/bedrock-samples` on GitHub (207 UI files first, textures when used). "Add my resource pack folder" picks your pack root (the folder with `ui/` and `textures/`). Your pack files never leave the browser.
 
 | Area | Purpose |
 | --- | --- |
@@ -52,8 +52,8 @@ Two engine models:
 ### 2.2 Locally
 
 ```bash
-git clone https://github.com/PresentKim/mcbe-json-ui-tester
-cd mcbe-json-ui-tester
+git clone https://github.com/mcbe-dev/json-ui-tester
+cd json-ui-tester
 node serve.mjs            # http://localhost:5178
 ```
 
@@ -103,7 +103,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 ## 3. Rule IDs and sources
 
-IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the author's JSON UI guide, [PresentKim/bedrock-research](https://github.com/PresentKim/bedrock-research) (`rules/*.json`, and `NB-*` from its findings index). `data/rules.json` is a snapshot of those rules with the commit it came from; `node tools/sync-rules.mjs <bedrock-research dir>` writes it again, and CI checks that no cited rule is gone upstream. `CN-*` IDs are notes on the Cinnabar reconstruction and are not in the guide. Chapters: `FILE` files and definitions, `MOD` modifying vanilla screens, `LAY` layout, `BND` bindings, `EXP` expressions, `COL` collections and factories, `INP` input, buttons and toggles, `TXT` text, `ANI` images and animation, `HOST` screen hosts, `PAT` patterns, `DBG` debugging. The sources are:
+IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the author's JSON UI guide, [mcbe-dev/wiki](https://github.com/mcbe-dev/wiki) (`rules/*.json`, and `NB-*` from its findings index). `data/rules.json` is a snapshot of those rules with the commit it came from; `node tools/sync-rules.mjs <wiki dir>` writes it again, and CI checks that no cited rule is gone upstream. `CN-*` IDs are notes on the Cinnabar reconstruction and are not in the guide. Chapters: `FILE` files and definitions, `MOD` modifying vanilla screens, `LAY` layout, `BND` bindings, `EXP` expressions, `COL` collections and factories, `INP` input, buttons and toggles, `TXT` text, `ANI` images and animation, `HOST` screen hosts, `PAT` patterns, `DBG` debugging. The sources are:
 
 | Short | Source |
 | --- | --- |
@@ -151,7 +151,7 @@ IDs such as `[EXP-16]` and `[COL-04]` in diagnostics are rule numbers of the aut
 | `test/golden/`, `tools/golden-kit.mjs` | Cases measured in the client, and the pack that shows them |
 | `src/engine/uitree.js`, `tools/kit-compare.mjs` | Comparison with control trees read from the running client |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | Every vanilla screen through the tester, and the findings it gave |
-| `tools/sync-rules.mjs`, `data/rules.json` | The guide's rules from bedrock-research |
+| `tools/sync-rules.mjs`, `data/rules.json` | The guide's rules from mcbe-dev/wiki |
 | `.github/workflows/pages.yml` | Tests, the vanilla sweep against its baseline, the rule check, and the GitHub Pages deploy on every push to `main` |
 
 ## 6. Vanilla files

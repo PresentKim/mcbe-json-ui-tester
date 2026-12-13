@@ -40,7 +40,7 @@ jobs:
       - run: node tools/vanilla-sweep.mjs samples/resource_pack --baseline test/baselines/vanilla-1.26.70.3-desktop.json
       - run: node tools/vanilla-sweep.mjs samples/resource_pack --platform pocket --baseline test/baselines/vanilla-1.26.70.3-pocket.json
 
-  # The rules the tester cites have to stay rules of the guide in bedrock-research.
+  # The rules the tester cites have to stay rules of the guide in mcbe-dev/wiki.
   rules:
     runs-on: ubuntu-latest
     steps:
@@ -48,14 +48,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Get bedrock-research
+      - name: Get mcbe-dev/wiki
         id: research
         continue-on-error: true
-        run: git clone -q --depth 1 https://github.com/PresentKim/bedrock-research.git research
+        run: git clone -q --depth 1 https://github.com/mcbe-dev/wiki.git research
       - if: steps.research.outcome == 'success'
         run: node tools/sync-rules.mjs research --check
       - if: steps.research.outcome != 'success'
-        run: echo "::warning::Could not clone bedrock-research, so the rule snapshot was not compared"
+        run: echo "::warning::Could not clone mcbe-dev/wiki, so the rule snapshot was not compared"
 
   pages:
     needs: test

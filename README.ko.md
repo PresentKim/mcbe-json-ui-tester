@@ -4,7 +4,7 @@
 
 마인크래프트 배드락 에디션 리소스팩의 JSON UI(`ui/*.json`)를 게임 없이 돌려 보는 실험 도구다. 바닐라 UI 위에 내 리소스팩을 얹어 화면을 그리고, 바인딩과 식을 계산하고, 엔진이 내는 오류 문구와 흔한 함정을 진단으로 보여 준다. 브라우저 GUI와 명령줄(`cli.mjs`) 두 가지로 쓴다.
 
-**바로 써 보기: <https://presentkim.github.io/mcbe-json-ui-tester/>**
+**바로 써 보기: <https://json-ui-tester.mcbe.dev/>**
 
 > 기준 바닐라 v1.26.50.4(`Mojang/bedrock-samples` 커밋 `46ba6ea`). **이 도구의 결과는 게임 동작이 아니다.** 엔진 규칙을 문서와 분석에서 옮긴 모델이라, 규칙이 틀렸거나 아직 모르는 곳에서는 게임과 다르다. 최종 확인은 게임에서 한다.
 
@@ -30,7 +30,7 @@
 
 ### 2.1 웹에서
 
-<https://presentkim.github.io/mcbe-json-ui-tester/>를 연다. 바닐라 UI는 GitHub의 `Mojang/bedrock-samples`에서 받는다(처음에 UI 파일 207개, 텍스처는 쓸 때). "내 리소스팩 폴더 추가"로 리소스팩 루트 폴더(`ui/`, `textures/`가 있는 곳)를 고른다. 내 팩 파일은 브라우저 밖으로 나가지 않는다.
+<https://json-ui-tester.mcbe.dev/>를 연다. 바닐라 UI는 GitHub의 `Mojang/bedrock-samples`에서 받는다(처음에 UI 파일 207개, 텍스처는 쓸 때). "내 리소스팩 폴더 추가"로 리소스팩 루트 폴더(`ui/`, `textures/`가 있는 곳)를 고른다. 내 팩 파일은 브라우저 밖으로 나가지 않는다.
 
 | 영역 | 하는 일 |
 | --- | --- |
@@ -55,8 +55,8 @@
 ### 2.2 내 컴퓨터에서
 
 ```bash
-git clone https://github.com/PresentKim/mcbe-json-ui-tester
-cd mcbe-json-ui-tester
+git clone https://github.com/mcbe-dev/json-ui-tester
+cd json-ui-tester
 node serve.mjs            # http://localhost:5178
 ```
 
@@ -106,7 +106,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 
 ## 3. 규칙 ID와 근거
 
-진단과 코드 주석의 `[EXP-16]`, `[COL-04]` 같은 ID는 지은이가 정리한 JSON UI 가이드 [PresentKim/bedrock-research](https://github.com/PresentKim/bedrock-research)의 규칙 번호다(`rules/*.json`, `NB-*`는 발견 색인). `data/rules.json`은 그 규칙의 스냅숏이고 가져온 커밋을 적어 둔다. `node tools/sync-rules.mjs <bedrock-research 경로>`로 다시 만들고, CI가 인용한 규칙이 원본에서 사라지지 않았는지 검사한다. `CN-*`는 Cinnabar 재구성 노트라 가이드에 없다. 장 약어는 `FILE` 파일·정의, `MOD` 바닐라 화면 수정, `LAY` 레이아웃, `BND` 바인딩, `EXP` 식, `COL` 컬렉션·팩토리, `INP` 입력·버튼·토글, `TXT` 텍스트, `ANI` 이미지·애니메이션, `HOST` 화면 호스트, `PAT` 패턴, `DBG` 디버깅이다. 근거는 다음을 교차 검증한 것이다.
+진단과 코드 주석의 `[EXP-16]`, `[COL-04]` 같은 ID는 지은이가 정리한 JSON UI 가이드 [mcbe-dev/wiki](https://github.com/mcbe-dev/wiki)의 규칙 번호다(`rules/*.json`, `NB-*`는 발견 색인). `data/rules.json`은 그 규칙의 스냅숏이고 가져온 커밋을 적어 둔다. `node tools/sync-rules.mjs <mcbe-dev/wiki 경로>`로 다시 만들고, CI가 인용한 규칙이 원본에서 사라지지 않았는지 검사한다. `CN-*`는 Cinnabar 재구성 노트라 가이드에 없다. 장 약어는 `FILE` 파일·정의, `MOD` 바닐라 화면 수정, `LAY` 레이아웃, `BND` 바인딩, `EXP` 식, `COL` 컬렉션·팩토리, `INP` 입력·버튼·토글, `TXT` 텍스트, `ANI` 이미지·애니메이션, `HOST` 화면 호스트, `PAT` 패턴, `DBG` 디버깅이다. 근거는 다음을 교차 검증한 것이다.
 
 | 약어 | 근거 |
 | --- | --- |
@@ -156,7 +156,7 @@ node tools/vanilla-sweep.mjs ../bedrock-samples/resource_pack --baseline test/ba
 | `test/golden/`, `tools/golden-kit.mjs` | 클라이언트에서 잰 사례와 그것을 띄우는 측정용 팩 | — |
 | `src/engine/uitree.js`, `tools/kit-compare.mjs` | 실행 중인 클라이언트에서 읽은 컨트롤 트리와 비교 | - |
 | `tools/vanilla-sweep.mjs`, `test/baselines/` | 바닐라 화면 전수 실행과 그 기준선 | — |
-| `tools/sync-rules.mjs`, `data/rules.json` | bedrock-research의 가이드 규칙 스냅숏 | — |
+| `tools/sync-rules.mjs`, `data/rules.json` | Bedrock 개발 위키의 가이드 규칙 스냅숏 | — |
 | `.github/workflows/pages.yml` | 테스트, 바닐라 전수 실행 기준선 검사, 규칙 검사, `main`에 올 때마다 GitHub Pages 배포 | — |
 
 ## 6. 바닐라 파일

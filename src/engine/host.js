@@ -23,7 +23,7 @@ const WINDOWS_CLIENT = {
   $device_must_be_removed_for_xbl_signin: false, $built_with_ore_ui_docs_and_tests: false,
   $supports_add_friend: true, $is_xboxlive_enabled: true, $test_infrastructure_disabled: true, $new_video_settings: true,
   $is_improve_input_response_platform_supported: true, $is_dynamic_textures_platform_supported: true,
-  // the rest of the 88 globals the Windows client fills (bedrock-research FILE-29, Windows 1.26.65.1 code). Edition
+  // the rest of the 88 globals the Windows client fills (mcbe-dev/wiki FILE-29, Windows 1.26.65.1 code). Edition
   // strings and service answers are taken for a plain signed-in Windows client in a world; values not read off the
   // client are marked by the comment after them
   $education_edition: false, $store_disabled: false, $osx_edition: false, $is_chromebook: false,
@@ -47,7 +47,7 @@ export const PLATFORMS = {
   pocket: { ...WINDOWS_CLIENT, $win10_edition: false, $is_desktop: false, $microsoft_os: false, $ms_platform: false, $is_android: true, $google_os: true, $desktop_screen: false, $pocket_screen: true, $touch: true, $is_pregame: false, $win10_edition: false, $pocket_edition: true, $console_edition: false, $is_console: false, $is_desktop: false, $game_pad: false, $mouse: false },
 };
 
-// Variables a screen's controller puts in that screen's own variable map (bedrock-research "screen-only variables").
+// Variables a screen's controller puts in that screen's own variable map (mcbe-dev/wiki "screen-only variables").
 // The values are a typical case picked by hand, not read off the client; they only keep vanilla screens from
 // reading an unset $name. A screen not listed here gets none.
 export const SCREEN_VARS = {

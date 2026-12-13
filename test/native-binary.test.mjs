@@ -1,5 +1,5 @@
 // How the 1.26.70.3 client reads values, counts grid cells and solves sizes, from the native binary notes
-// (bedrock-research native-binary/json-ui-1.26.70.3, NB-3xx and NB-4xx).
+// (mcbe-dev/wiki native-binary/json-ui-1.26.70.3, NB-3xx and NB-4xx).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCatalog } from '../src/engine/catalog.js';

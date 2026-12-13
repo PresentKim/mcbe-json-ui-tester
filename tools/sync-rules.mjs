@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Keeps data/rules.json in step with the guide's rules in PresentKim/bedrock-research.
-//   node tools/sync-rules.mjs <bedrock-research dir>           write data/rules.json from that checkout
-//   node tools/sync-rules.mjs <bedrock-research dir> --check   fail if a rule the tester cites is gone upstream,
+// Keeps data/rules.json in step with the guide's rules in mcbe-dev/wiki.
+//   node tools/sync-rules.mjs <wiki dir>           write data/rules.json from that checkout
+//   node tools/sync-rules.mjs <wiki dir> --check   fail if a rule the tester cites is gone upstream,
 //                                                              or if data/rules.json is behind (a warning only)
 // The tester cites rule IDs in its messages ([BND-25], [FILE-01]); test/rules.test.mjs checks each one is in the
 // snapshot, and the app shows the rule's own text beside a diagnostic. CN-* are Cinnabar reconstruction notes, which
-// live outside bedrock-research, so they are not checked here.
+// live outside mcbe-dev/wiki, so they are not checked here.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -63,7 +63,7 @@ export function readResearch(dir) {
   }
   let commit = '';
   try { commit = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch {}
-  return { source: { repo: 'PresentKim/bedrock-research', commit }, rules };
+  return { source: { repo: 'mcbe-dev/wiki', commit }, rules };
 }
 
 // Every rule ID the tester's messages and comments cite, with the files that cite it.
@@ -86,16 +86,16 @@ function walk(dir) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
-  if (!dir || !fs.existsSync(path.join(dir, 'rules'))) { console.error('usage: node tools/sync-rules.mjs <bedrock-research dir> [--check]'); process.exit(2); }
+  if (!dir || !fs.existsSync(path.join(dir, 'rules'))) { console.error('usage: node tools/sync-rules.mjs <wiki dir> [--check]'); process.exit(2); }
   const fresh = readResearch(dir);
   if (process.argv.includes('--check')) {
     const old = JSON.parse(fs.readFileSync(OUT, 'utf8'));
     const gone = [...citedIds()].filter(([id]) => !fresh.rules[id]);
-    for (const [id, files] of gone) console.error(`::error::${id} is cited by ${[...files].join(', ')} but bedrock-research no longer has it`);
+    for (const [id, files] of gone) console.error(`::error::${id} is cited by ${[...files].join(', ')} but mcbe-dev/wiki no longer has it`);
     const changed = Object.keys(fresh.rules).filter((id) => JSON.stringify(fresh.rules[id]) !== JSON.stringify(old.rules[id]));
     const removed = Object.keys(old.rules).filter((id) => !fresh.rules[id]);
-    if (changed.length || removed.length) console.log(`::warning::data/rules.json is behind bedrock-research ${fresh.source.commit.slice(0, 7)}: ${changed.length} rules new or changed, ${removed.length} removed. Run node tools/sync-rules.mjs <bedrock-research dir>`);
-    else console.log(`data/rules.json matches bedrock-research ${fresh.source.commit.slice(0, 7)} (${Object.keys(fresh.rules).length} rules)`);
+    if (changed.length || removed.length) console.log(`::warning::data/rules.json is behind mcbe-dev/wiki ${fresh.source.commit.slice(0, 7)}: ${changed.length} rules new or changed, ${removed.length} removed. Run node tools/sync-rules.mjs <wiki dir>`);
+    else console.log(`data/rules.json matches mcbe-dev/wiki ${fresh.source.commit.slice(0, 7)} (${Object.keys(fresh.rules).length} rules)`);
     process.exitCode = gone.length ? 1 : 0;
   } else {
     fs.writeFileSync(OUT, JSON.stringify(fresh, null, 0).replace(/,"(?=[A-Z]{2,4}-\d)/g, ',\n"') + '\n');
