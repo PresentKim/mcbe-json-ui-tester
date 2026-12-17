@@ -79,7 +79,16 @@ node serve.mjs 5181 --static ./scenarios
 
 `serve.mjs`는 옆 폴더의 `bedrock-samples/resource_pack`(`../bedrock-samples` 또는 `../../bedrock-samples`)을 찾아 바닐라를 바로 불러온다. 다른 위치면 `VANILLA=<resource_pack 경로>`를 준다. 찾지 못하면 웹과 같이 GitHub에서 받는다(`node serve.mjs 5179 --no-vanilla`로 이 상태를 일부러 볼 수 있다). 외부 패키지는 필요 없다(Node 20+).
 
+창 크기를 바꾼 뒤 **화면 맞춤**을 누른다. 진단에서 규칙 ID, 메시지, 경로로 검색하고 필요하면 **오류만**을 켠다. **JSON 저장**을 누르면 현재 결과만 내려받는다.
+
 ### 2.3 명령줄
+
+[AI 및 CI 사용 예시와 출력 형식](docs/agent-workflow.md) · `--list-roots`로 정의와 파일 경로를 찾는다. `--json --explain`은 규칙별 설명과 진단 수를 포함한다. 기본값은 팩 오류만 실패로 처리하고 `--fail-on warn`을 쓰면 경고도 포함한다. 입력 오류는 종료 코드 2와 `error.code`로 구분한다.
+
+```bash
+node cli.mjs --sample --list-roots --json
+node cli.mjs --sample --root demo.playground --json --explain
+```
 
 ```bash
 node cli.mjs --vanilla ../bedrock-samples/resource_pack --pack ./my_rp --root server_form.third_party_server_screen --title "myui:v1 Shop" --buttons "Apple;Bread"
@@ -87,7 +96,7 @@ node cli.mjs --vanilla ../bedrock-samples/resource_pack --pack ./my_rp --root se
 
 진단과 보이는 라벨(글자, 위치)을 찍고(기본 영어, `--ui-lang ko`면 한국어), `error` 진단이 있으면 종료 코드 1을 낸다. `--json`이면 JSON으로, `--cn`이면 CN 모델로, `--host hud --hud-title T --actionbar A`면 HUD로 돈다. `--sample`은 내장 예제 팩을 얹는다. AI 에이전트나 CI가 리소스팩을 고친 뒤 정적 시뮬레이션으로 쓸 수 있다.
 
-클라이언트는 바닐라 자체의 문제를 팩이 있든 없든 로그에 남긴다. 그래서 명령줄은 같은 화면을 바닐라만으로 한 번 더 만들어, 바닐라에서도 나오는 진단은 팩의 진단과 따로 센다. 종료 코드는 팩의 오류만 따른다. `--show-vanilla`는 바닐라 진단까지 찍고, `--json`은 진단마다 `origin`(`pack` 또는 `vanilla`)을 붙이고, `--explain`은 인용한 가이드 규칙의 문장을 함께 찍는다. `--content-log 저장한.log`는 같은 화면의 실제 클라이언트 콘텐츠 로그와 비교해, 테스터가 놓친 클라이언트 줄(`-`)과 클라이언트가 내지 않았는데 테스터가 예상한 메시지(`+`)를 찍는다. 앱도 같다. "바닐라 자체 진단 보기"를 켜야 바닐라 진단이 보이고, 진단마다 규칙 문장이 붙는다.
+클라이언트는 바닐라 자체의 문제를 팩이 있든 없든 로그에 남긴다. 그래서 명령줄은 같은 화면을 바닐라만으로 한 번 더 만들어, 바닐라에서도 나오는 진단은 팩의 진단과 따로 센다. 기본 종료 코드는 팩의 오류만 따른다. `--show-vanilla`는 바닐라 진단까지 찍고, `--json`은 진단마다 `origin`(`pack` 또는 `vanilla`)을 붙이고, `--explain`은 인용한 가이드 규칙의 문장을 함께 찍는다. `--content-log 저장한.log`는 같은 화면의 실제 클라이언트 콘텐츠 로그와 비교해, 테스터가 놓친 클라이언트 줄(`-`)과 클라이언트가 내지 않았는데 테스터가 예상한 메시지(`+`)를 찍는다. 앱도 같다. "바닐라 자체 진단 보기"를 켜야 바닐라 진단이 보이고, 진단마다 규칙 문장이 붙는다.
 
 ### 2.4 테스트
 

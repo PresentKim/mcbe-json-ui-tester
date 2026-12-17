@@ -1,4 +1,10 @@
 export const KO = {
+  'Fit screen': '화면 맞춤',
+  'Search messages, paths or rule IDs': '메시지, 경로, 규칙 ID 검색',
+  'Errors only': '오류만',
+  'Save JSON': 'JSON 저장',
+  '{shown} of {total}': '{total}개 중 {shown}개',
+  'No matching diagnostics': '조건에 맞는 진단이 없습니다',
   '{f}: not listed in _ui_defs.json, so it is not loaded [FILE-01]': '{f}: _ui_defs.json에 등록되지 않아 로드되지 않는다 [FILE-01]',
   'JSON UI parse failure: {error}. Only the part before the error is loaded [FILE-30]': 'JSON UI parse failure: {error}. 오류 앞까지만 로드 [FILE-30]',
   'The first file at this path failed, so this override is not taken [CN-02]': '같은 경로의 첫 파일이 실패해 이 덮어쓰기는 받지 않는다 [CN-02]',

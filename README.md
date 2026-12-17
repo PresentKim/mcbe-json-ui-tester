@@ -76,7 +76,16 @@ A 1920×1009 game window at GUI scale 4 is a 480×253 screen (the game rounds th
 
 `serve.mjs` finds `bedrock-samples/resource_pack` next to the repository (`../bedrock-samples` or `../../bedrock-samples`) and loads vanilla from it. Set `VANILLA=<resource_pack path>` for another place. Without it, vanilla comes from GitHub as on the web (`node serve.mjs 5179 --no-vanilla` shows that state). No packages are needed (Node 20+).
 
+Use **Fit screen** after resizing. Search Diagnostics by rule ID, message or path, select **Errors only** if needed and choose **Save JSON** to download the matching rows.
+
 ### 2.3 Command line
+
+See the [agent and CI workflow](docs/agent-workflow.md) for root discovery, versioned JSON reports, thresholds and input errors.
+
+```bash
+node cli.mjs --sample --list-roots --json
+node cli.mjs --sample --root demo.playground --json --explain
+```
 
 ```bash
 node cli.mjs --vanilla ../bedrock-samples/resource_pack --pack ./my_rp --root server_form.third_party_server_screen --title "myui:v1 Shop" --buttons "Apple;Bread"
@@ -84,7 +93,7 @@ node cli.mjs --vanilla ../bedrock-samples/resource_pack --pack ./my_rp --root se
 
 Prints the diagnostics and the visible labels (text and position) and exits with 1 when there is an `error` diagnostic. `--json` prints JSON, `--cn` uses the CN model, `--host hud --hud-title T --actionbar A` runs the HUD, `--sample` adds the built-in sample pack, `--language ko_KR` picks the game language and `--ui-lang ko` prints Korean messages. It works as a static check for AI agents or CI after editing a pack.
 
-The client logs vanilla's own problems with or without your pack, so the CLI also builds the screen from vanilla alone and counts a finding that vanilla gives too apart from yours. The exit code follows your pack's errors only. `--show-vanilla` lists vanilla's findings, `--json` marks each finding with `origin` (`pack` or `vanilla`), and `--explain` prints what each cited rule of the guide says. `--content-log saved.log` compares with the client's own Content Log of the same screen: it lists the client lines the tester misses (`-`) and the client messages the tester expects that the client did not print (`+`). The app does the same: vanilla's findings are hidden unless "Show vanilla's own" is ticked, and each diagnostic shows its rule's sentence.
+The client logs vanilla's own problems with or without your pack, so the CLI also builds the screen from vanilla alone and counts a finding that vanilla gives too apart from yours. By default, only your pack’s errors fail the check. `--show-vanilla` lists vanilla's findings, `--json` marks each finding with `origin` (`pack` or `vanilla`), and `--explain` prints what each cited rule of the guide says. `--content-log saved.log` compares with the client's own Content Log of the same screen: it lists the client lines the tester misses (`-`) and the client messages the tester expects that the client did not print (`+`). The app does the same: vanilla's findings are hidden unless "Show vanilla's own" is ticked, and each diagnostic shows its rule's sentence.
 
 ### 2.4 Tests
 
