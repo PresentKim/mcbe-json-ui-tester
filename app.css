@@ -25,7 +25,8 @@ label.chk { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
 h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
 
 .top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.brand { display: flex; flex-direction: column; }
+.brand { display: grid; grid-template-columns: 32px 1fr; column-gap: 10px; }
+.brand img { grid-row: span 2; align-self: center; image-rendering: pixelated; }
 .brand .sub { color: var(--muted); font-size: 12px; }
 .brand a { color: var(--accent); }
 .controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }

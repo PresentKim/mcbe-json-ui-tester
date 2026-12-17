@@ -1,4 +1,4 @@
-# MCBE JSON UI Tester
+# <img src="./logo.png" width="32" height="32" alt=""> MCBE JSON UI Tester
 
 [English](./README.md) | 한국어
 
