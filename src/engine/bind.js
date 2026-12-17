@@ -205,7 +205,7 @@ export class Session {
       this.diag(node, 'error', t('Unknown property [collection_name]: {type} has no collection. Use it on stack_panel, grid or collection_panel [COL-01]', { type: p.type }));
     }
     if (p.collection_index === undefined || node.fromFactory) return;
-    if (!this.isCollectionParent(node.parent)) this.diag(node, 'warn', t('Unknown property [collection_index]: it is read only on direct children of a stack_panel with collection_name [COL-38, COL-50]'));
+    if (this.ownCollectionIndex(node) === undefined) this.diag(node, 'warn', t('Unknown property [collection_index]: use a direct child of a named stack_panel, grid or collection_panel without ignoreCollectionItem [COL-38, COL-44, COL-50]'));
   }
 
   prepareBags() {
@@ -265,9 +265,8 @@ export class Session {
     if (Number.isInteger(forced) && forced >= 0) return forced;
     const cname = node.props.toggle_grid_collection_name;
     if (typeof cname === 'string' && cname) {
-      for (let n = node; n.parent; n = n.parent) {
-        if (this.isCollectionParent(n.parent) && n.parent.props.collection_name === cname) return n.factoryIndex ?? (Number.isInteger(n.props.collection_index) ? n.props.collection_index : -1);
-      }
+      const item = this.collectionItem(node, cname);
+      if (item) return item.index;
     }
     this.diagOnce(node, 'info', t('The radio toggle got no index from toggle_group_forced_index or a toggle_grid_collection_name item, so the tree order of toggles with the same toggle_name is used. The engine index in this case is unknown'));
     return members.indexOf(node);
@@ -277,11 +276,16 @@ export class Session {
   isCollectionParent(node) {
     return node && COLLECTION_TYPES.includes(node.props.type) && typeof node.props.collection_name === 'string' && node.props.collection_name !== '';
   }
+  // NB-766: absence of a component differs from a component with no fixed index (-1).
+  ownCollectionIndex(node) {
+    if (!this.isCollectionParent(node.parent) || node.props.ignoreCollectionItem === true) return undefined;
+    return node.factoryIndex ?? (Number.isInteger(node.props.collection_index) ? node.props.collection_index : -1);
+  }
   collectionItem(node, cname) {
     // a control is a collection item only as a direct child of a collection parent (COL-44, NB-07)
     for (let n = node; n; n = n.parent) {
-      if (n.parent && this.isCollectionParent(n.parent) && (cname === undefined || n.parent.props.collection_name === cname) && n.props.ignoreCollectionItem !== true) {
-        const idx = n.factoryIndex ?? (Number.isInteger(n.props.collection_index) ? n.props.collection_index : -1);
+      const idx = this.ownCollectionIndex(n);
+      if (idx !== undefined && (cname === undefined || n.parent.props.collection_name === cname)) {
         return { index: idx, collection: n.parent.props.collection_name, item: n };
       }
     }
@@ -397,7 +401,7 @@ export class Session {
           const max = Number.isInteger(info.max) && info.max > 0 ? info.max : Infinity;
           const declaredChildren = requested ? [] : node.children.filter((c) => !c.ignored);
           const declared = declaredChildren.length;
-          let nextIndex = declared ? (declaredChildren.at(-1).props.collection_index ?? -1) + 1 : 0;
+          let nextIndex = declared ? (this.ownCollectionIndex(declaredChildren.at(-1)) ?? -1) + 1 : 0;
           roles.slice(declared).forEach((role, n) => {
             const i = nextIndex++;
             const tmpl = info.control_name || (isObj(info.control_ids) ? info.control_ids[role] : null);
