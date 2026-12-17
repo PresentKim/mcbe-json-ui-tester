@@ -27,7 +27,7 @@ const toggle = (extra = {}) => ({
 });
 
 function run(r, opts = { measured: true }, collections = {}) {
-  const cat = buildCatalog([pack({ r })]);
+  const cat = buildCatalog([pack({ r, cell: { type: "panel" } })]);
   const { tree } = buildTree(cat, 'n.r');
   const s = new Session(cat, tree, opts);
   s.run({ globals: {}, collections, factories: {} });
@@ -208,3 +208,30 @@ test('the wheel moves the content and box, clamps, and keeps the first scroll_sp
   assert.equal(a.bag.get('#scrolled_to_end').v, true);
   assert.equal(a.bag.get('#scrollbar_hit_bottom').v, true);
 });
+
+test('excluded decoration skips its own index for radio selection and reports the unread property (NB-766)', () => {
+  const radio = toggle({ radio_toggle_group: true, toggle_name: 'g', toggle_grid_collection_name: 'tabs', toggle_group_default_selected: 2 });
+  const list = (child) => ({ type: 'stack_panel', collection_name: 'tabs', controls: [child] });
+  const { byName, s } = run(list({ outer: { ...list({ decor: {
+    ...panel([{ radio }]), ignoreCollectionItem: true, collection_index: 7,
+  } }), collection_index: 2 } }));
+  assert.equal(s.collectionItem(byName.radio, 'tabs').index, 2);
+  assert.equal(byName.radio.eff.toggle_state, true);
+  assert.ok(byName.decor.bindDiags.some(d => d.msg.includes('Unknown property [collection_index]')));
+});
+
+for (const [props, expected] of [
+  [{ collection_index: 4 }, 5],
+  [{ collection_index: '4' }, 0],
+  [{ collection_index: 4, ignoreCollectionItem: true }, 0],
+]) {
+  test('factory continues after the last item index (NB-764, NB-766) ' + JSON.stringify(props), () => {
+    const { tree } = run({
+      type: 'stack_panel', collection_name: 'tabs', controls: [{ first: { type: 'panel', ...props } }],
+      property_bag: { '#collection_length': ['cell', 'cell'] },
+      factory: { name: 'f', control_ids: { cell: 'n.cell' } },
+    });
+    assert.equal(tree.children.length, 2);
+    assert.equal(tree.children[1].factoryIndex, expected);
+  });
+}
