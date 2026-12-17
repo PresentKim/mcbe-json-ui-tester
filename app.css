@@ -33,11 +33,14 @@ h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
 .controls label { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 .controls label > select, .controls label > input { display: inline-block; width: auto; margin: 0; }
 
-.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr) 360px; gap: 0; height: calc(100vh - 58px); }
+@media (min-width: 1101px) {
+  body:not(.stage-only) { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+}
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr) 360px; gap: 0; min-height: 0; }
 .pane { background: var(--panel); overflow: auto; padding: 8px 12px; border-right: 1px solid var(--line); }
 .pane.right { border-right: 0; border-left: 1px solid var(--line); }
 .center { display: flex; flex-direction: column; min-width: 0; position: relative; }
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: -8px -12px 8px; padding: 0 8px; position: sticky; top: -8px; background: var(--panel); z-index: 2; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin: -8px -12px 8px; padding: 0 8px; position: sticky; top: -8px; background: var(--panel); z-index: 2; }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 8px 6px; color: var(--muted); }
 .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
 .panel { display: none; }
@@ -82,7 +85,7 @@ h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
 .details td:first-child { color: var(--muted); white-space: nowrap; width: 1%; }
 .details h4 { margin-top: 10px; }
 .diaglist { list-style: none; padding: 0; margin: 0; }
-.diaglist li { border-top: 1px solid var(--line); padding: 4px 0; cursor: pointer; }
+.diaglist li { overflow-wrap: anywhere; border-top: 1px solid var(--line); padding: 4px 0; cursor: pointer; }
 .diaglist .lv { font-weight: 600; margin-right: 6px; }
 .lv.error { color: var(--err); } .lv.warn { color: var(--warn); } .lv.info { color: var(--info); }
 .diaglist .where { display: block; color: var(--muted); font: 11px ui-monospace, monospace; }
@@ -108,5 +111,6 @@ body.stage-only { background: #000; overflow: hidden; }
 }
 @media (max-width: 600px) {
   .top, .pane, .stagebar { padding-left: 16px; padding-right: 16px; }
-  .stagebar input { width: 100%; max-width: none; }
+  .stagebar label { min-width: 0; max-width: 100%; }
+  .stagebar input { min-width: 0; width: 100%; max-width: none; }
 }

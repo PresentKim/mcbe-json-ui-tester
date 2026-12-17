@@ -67,6 +67,7 @@
     <div class="stagebar">
       <label><span data-i18n>Root</span> <input id="rootRef" list="rootList" value="server_form.third_party_server_screen"></label>
       <datalist id="rootList"></datalist>
+      <button id="fitStage" data-i18n>Fit screen</button>
       <button id="rebuild" data-i18n>Start over</button>
       <button id="tick" data-i18n data-i18n-title="Sends the host data again while keeping control state (tests once, visibility_changed)">Next tick</button>
       <button id="animPlay" data-i18n-title="Runs animation time in real time"></button>
@@ -117,6 +118,14 @@
     </section>
     <section data-panel="diag" class="panel">
       <div class="btnrow"><label class="chk"><input id="diagInfo" type="checkbox"> <span data-i18n>Show info</span></label><label class="chk"><input id="diagVanilla" type="checkbox"> <span data-i18n>Show vanilla's own</span></label><span id="diagVanillaCount" class="hint"></span></div>
+      <label><span data-i18n>Search messages, paths or rule IDs</span>
+        <input type="search" id="diagSearch" autocomplete="off">
+      </label>
+      <div class="btnrow">
+        <label class="chk"><input type="checkbox" id="diagErrors"> <span data-i18n>Errors only</span></label>
+        <button id="exportDiags" data-i18n>Save JSON</button>
+        <span class="hint" id="diagMatches" role="status"></span>
+      </div>
       <ul id="diagList" class="diaglist"></ul>
     </section>
     <section data-panel="expr" class="panel">

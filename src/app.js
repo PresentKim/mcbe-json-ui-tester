@@ -1,3 +1,4 @@
+import { diagnosticReport } from './report.js';
 import { buildCatalog } from './engine/catalog.js';
 import { parseJsonc } from './engine/jsonc.js';
 import { buildTree, pathOf } from './engine/resolve.js';
@@ -139,7 +140,7 @@ async function loadVanillaFromServer() {
 const VANILLA_SHA = '46ba6ea985fb5a92d79a9419198f10dda14c199d';
 const VANILLA_RAW = `https://raw.githubusercontent.com/Mojang/bedrock-samples/${VANILLA_SHA}/resource_pack/`;
 
-async function loadVanillaFromGitHub() {
+async function loadVanillaFromGitHub(keepRoot = false) {
   try {
     toast(t('Getting the vanilla UI list from GitHub'));
     const defsText = await (await fetch(VANILLA_RAW + 'ui/_ui_defs.json')).text();
@@ -161,7 +162,7 @@ async function loadVanillaFromGitHub() {
     const pack = packFromEntries('vanilla 1.26.50.4 (GitHub bedrock-samples)', entries, true);
     pack.remote = VANILLA_RAW;
     state.packs = [pack, ...state.packs.filter((p) => !p.vanilla)];
-    $('rootRef').value = 'server_form.third_party_server_screen';
+    if (!keepRoot && $('rootRef').value === 'demo.playground') $('rootRef').value = 'server_form.third_party_server_screen';
     afterPacksChanged();
     toast(t('Read {count} vanilla UI files from GitHub. Textures are fetched when used', { count: Object.keys(pack.files).length }));
   } catch (e) {
@@ -401,14 +402,18 @@ const opts = () => ({ measured: $('mode').value === 'measured', lang: state.lang
 function rebuild() {
   state.textureInfo.clear();
   state.selected = null;
-  if (!state.packs.length) { state.tree = null; renderAll(); return; }
+  if (!state.packs.length) {
+    Object.assign(state, { cat: null, tree: null, session: null, buildDiags: [] });
+    renderAll();
+    return;
+  }
   const t0 = performance.now();
   state.cat = buildCatalog(state.packs, opts());
   state.vanillaBase = null;
   const host = readHost();
   const ref = $('rootRef').value.trim();
   if (!state.cat.defs.has(ref)) {
-    state.tree = null;
+    state.tree = state.session = null;
     state.buildDiags = [{ level: 'error', msg: `UI control reference not found: '${ref}'`, where: t('root') }];
     renderAll();
     return;
@@ -768,14 +773,20 @@ function vanillaFindings() {
 }
 
 function renderDiags() {
-  const ul = $('diagList');
-  ul.textContent = '';
   const all = collectFindings(state.cat, state.buildDiags, state.tree, state.session);
   const base = vanillaFindings();
   if (base) markOrigin(all, base);
+  state.findings = all;
+  state.hasBaseline = !!base;
+  renderDiagnosticList(all, !!base);
+}
+
+function renderDiagnosticList(all, base) {
+  const ul = $('diagList');
+  ul.textContent = '';
   const seen = new Set();
   const list = all.filter((d) => {
-    const k = d.level + d.msg + d.where;
+    const k = JSON.stringify([d.origin, d.level, d.msg, d.where]);
     if (seen.has(k)) return false;
     seen.add(k);
     return ($('diagInfo').checked || d.level !== 'info') && ($('diagVanilla').checked || d.origin !== 'vanilla');
@@ -786,7 +797,19 @@ function renderDiags() {
   $('diagVanillaCount').textContent = base ? t('{count} from vanilla alone', { count: hidden }) : '';
   $('diagCount').textContent = String(own.length);
   $('diagCount').classList.toggle('err', errs > 0);
-  for (const d of list) {
+  const query = $('diagSearch').value.trim().toLowerCase();
+  const filtered = list.filter(d => (!$('diagErrors').checked || d.level === 'error')
+    && [d.msg, d.where].some(value => String(value ?? '').toLowerCase().includes(query)));
+  $('diagMatches').textContent = t('{shown} of {total}', { shown: filtered.length, total: list.length });
+  $('exportDiags').onclick = () => {
+    const report = { root: $('rootRef').value.trim(), ...diagnosticReport(filtered, guideRules, getLocale()) };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+    link.download = 'json-ui-diagnostics.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  for (const d of filtered) {
     const li = document.createElement('li');
     li.innerHTML = '<span class="lv"></span><span class="m"></span><span class="where"></span>';
     li.querySelector('.lv').textContent = d.level;
@@ -804,7 +827,7 @@ function renderDiags() {
     if (d.uid) li.onclick = () => { pick(d.uid); showTab('inspect'); };
     ul.append(li);
   }
-  if (!list.length) ul.innerHTML = `<li class="hint">${t('No diagnostics')}</li>`;
+  if (!filtered.length) ul.innerHTML = `<li class="hint">${list.length ? t('No matching diagnostics') : t('No diagnostics')}</li>`;
 }
 
 // ---------- expression playground ----------
@@ -832,7 +855,7 @@ runExpr();
 
 // ---------- wiring ----------
 $('loadVanillaServer').onclick = loadVanillaFromServer;
-$('loadVanillaGitHub').onclick = loadVanillaFromGitHub;
+$('loadVanillaGitHub').onclick = () => loadVanillaFromGitHub();
 $('pickVanilla').onchange = (e) => loadFolder(e.target.files, true);
 $('pickPack').onchange = (e) => loadFolder(e.target.files, false);
 $('loadSample').onclick = loadSample;
@@ -846,18 +869,24 @@ $('applyHost').onclick = rebuild;
 $('hostKind').onchange = () => { syncHostKind(); rebuild(); };
 $('rootRef').addEventListener('change', rebuild);
 for (const id of ['mode', 'platform', 'assumeHidden']) $(id).addEventListener('change', rebuild);
-$('screenSize').addEventListener('change', () => { if (state.tree) { layoutTree(state.tree, screenSize(), layoutOpts()); renderStage(); } });
+$('screenSize').addEventListener('change', () => { if (state.tree) { layoutTree(state.tree, screenSize(), layoutOpts()); renderStage(); renderDiags(); } });
 for (const id of ['outlines', 'showHidden']) $(id).addEventListener('change', renderStage);
 $('zoom').addEventListener('input', () => { $('zoomVal').textContent = `${$('zoom').value}×`; renderStage(); });
-$('diagInfo').addEventListener('change', renderDiags);
-$('diagVanilla').addEventListener('change', renderDiags);
+const filterDiags = () => renderDiagnosticList(state.findings ?? [], state.hasBaseline);
+$('diagSearch').addEventListener('input', filterDiags);
+$('diagErrors').addEventListener('change', filterDiags);
+$('diagInfo').addEventListener('change', filterDiags);
+$('diagVanilla').addEventListener('change', filterDiags);
 
-// narrow screens: fit the stage width
-if (window.innerWidth < 1100) {
-  const fit = Math.max(0.5, Math.floor(((window.innerWidth - 32) / screenSize().w) * 4) / 4);
-  $('zoom').value = String(Math.min(2, fit));
-  $('zoomVal').textContent = `${$('zoom').value}×`;
+function fitStage(limit = 4) {
+  const wrap = document.querySelector('.stagewrap');
+  const { w, h } = screenSize();
+  const availableHeight = window.innerWidth <= 1100 ? window.innerHeight * 0.6 : wrap.clientHeight - 32;
+  const scale = Math.min((wrap.clientWidth - 32) / w, availableHeight / h, limit);
+  $('zoom').value = String(Math.max(0.5, Math.floor(scale * 4) / 4));
+  $('zoom').dispatchEvent(new Event('input'));
 }
+$('fitStage').addEventListener('click', () => fitStage());
 
 // packs given to the local server with --pack (they replace the sample pack)
 async function loadServerPacks() {
@@ -904,13 +933,14 @@ async function applyScenario() {
 
 // start: try vanilla from the local server, then add the sample pack
 (async () => {
+  if (!document.body.classList.contains('stage-only')) fitStage(2);
   loadSample();
   const scenario = await applyScenario().catch((e) => { toast(t('Could not read the scenario: {msg}', { msg: e.message })); return false; });
   try {
     const r = await fetch('./serve-info', { method: 'HEAD' });
     if (r.ok) { await loadVanillaFromServer(); if (!scenario) $('rootRef').value = 'server_form.third_party_server_screen'; await loadServerPacks(); rebuild(); markReady(); return; }
   } catch { /* opened without the local server */ }
-  await loadVanillaFromGitHub();
+  await loadVanillaFromGitHub(scenario);
   markReady();
 })();
 
