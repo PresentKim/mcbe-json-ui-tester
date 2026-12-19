@@ -116,7 +116,8 @@ function arith(op, a, b) {
   }
 }
 
-const FORMAT = /^%\.(\d+)s$/;
+// The client reads N as strtoull does: leading whitespace, a plus sign and trailing text are accepted (NB-735).
+const FORMAT = /^%\.\s*\+?(\d+)[^]*s$/;
 
 const isNumeral = (v) => v.k === 'str' && /^\d+\+?$/.test(v.v);
 const isNumber = (v) => v.k === 'int' || v.k === 'num';
@@ -148,9 +149,12 @@ export function applyBinary(op, a, b, opts = {}) {
       return arith('*', a, b);
     case '/':
       if (aStr) {
-        if (!bStr) opts.hazards?.add('EXP-49');
         const needle = textForStringOp(b);
-        if (needle === '') return int(1);
+        if (needle === '') {
+          if (!bStr) opts.hazards?.add('EXP-49');
+          else if (a.v !== '') opts.hazards?.add('NB-736');
+          return int(1);
+        }
         return int(a.v.split(needle).length - 1);
       }
       if (bStr) return a.k === 'num' ? num(0) : int(0);
@@ -314,7 +318,6 @@ export function lintExpression(src) {
   if (/[<>]\s*[#$\w.']+\s*[<>]/.test(outside)) hints.push(t('A chained comparison is not a range check [EXP-28]'));
   if (/\*\s*1(?![\d.])/.test(outside) || /(?<![\d.])1\s*\*/.test(outside)) hints.push(t('`* 1` does not convert to a number. Use `(#v - 0)` [EXP-16]'));
   if (/(?<![\w.])\d+\.\d+/.test(outside)) hints.push(t('A decimal with a leading digit like `0.3` is an integer. Write `.3` [EXP-27]'));
-  if (/'%\.'\s*\+/.test(src)) hints.push(t("A dynamic N format built from a `#` binding was reported blocked since 1.21.130 (D-04). `('%.' + $n + 's')` in a variables block expression worked on 1.26.63"));
   return hints;
 }
 

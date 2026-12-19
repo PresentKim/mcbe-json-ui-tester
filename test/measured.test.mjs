@@ -243,12 +243,13 @@ test('string divided by a number, * 1 on a string and an expression collection b
   const coll = { binding_type: 'collection', binding_collection_name: 'form_buttons', binding_name: "('%.2s' * #form_button_text)", binding_name_override: '#text' };
   const { byName } = run({ r: { type: 'stack_panel', collection_name: 'form_buttons', controls: [
     { div: label({ bindings: [view("('' + (#s / 100))")] }) },
+    { empty: label({ bindings: [view("('' + (#s / ''))")] }) },
     { num: label({ bindings: [view("('n' + ((#s - 0) / 100))")] }) },
     { mul: label({ bindings: [view("('' + (#s * 1))")] }) },
     { col: { type: 'panel', collection_index: 0, controls: [{ t: label({ bindings: [coll] }) }] } },
   ] } }, { '#s': '350' }, { measured: true }, {}, { form_buttons: [{ '#form_button_text': 'abc' }] });
-  const rules = (n) => byName[n].bindDiags?.map((d) => /\[(EXP-49|EXP-16|BND-37)\]/.exec(d.msg)?.[1]).filter(Boolean) ?? [];
-  assert.deepEqual([rules('div'), rules('num'), rules('mul'), rules('t')], [['EXP-49'], [], ['EXP-16'], ['BND-37']]);
+  const rules = (n) => byName[n].bindDiags?.map((d) => /\[(EXP-49|NB-736|EXP-16|BND-37)\]/.exec(d.msg)?.[1]).filter(Boolean) ?? [];
+  assert.deepEqual([rules('div'), rules('empty'), rules('num'), rules('mul'), rules('t')], [['EXP-49'], ['NB-736'], [], ['EXP-16'], ['BND-37']]);
   assert.equal(byName.num.eff.text, 'n3');
 });
 

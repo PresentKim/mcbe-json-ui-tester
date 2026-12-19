@@ -162,6 +162,7 @@ export class Session {
 
   reportHazards(node, src, r) {
     if (r.hazards?.has('EXP-49')) this.diagOnce(node, 'error', t('A string divided by a number: {src}. The Windows 1.26.65 client froze on this expression (mobile 1.26.63 did not). Convert with (#v - 0) before dividing [EXP-49]', { src }));
+    if (r.hazards?.has('NB-736')) this.diagOnce(node, 'error', t('A string divided by an empty string: {src}. The Windows 1.26.70.3 client code never leaves this count, so a freeze is expected (not measured). Make sure the divisor is not empty [NB-736]', { src }));
     if (r.hazards?.has('EXP-16')) this.diagOnce(node, 'warn', t('A string times a number: {src}. `* 1` does not turn a string into a number. Use (#v - 0) [EXP-16]', { src }));
     if (r.hazards?.has('EXP-17')) this.diagOnce(node, 'warn', t('A text compared with a number: {src}. The client compares them as true or false, not by value: a stack count of 4 does not equal 4. Convert with (#v - 0) first [EXP-17, EXP-54]', { src }));
   }

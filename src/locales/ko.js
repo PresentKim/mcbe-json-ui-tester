@@ -67,7 +67,7 @@ export const KO = {
   'A chained comparison is not a range check [EXP-28]': '사슬 비교는 범위 검사가 아님 [EXP-28]',
   '`* 1` does not convert to a number. Use `(#v - 0)` [EXP-16]': '`* 1`은 숫자 변환이 아님. `(#v - 0)` [EXP-16]',
   'A decimal with a leading digit like `0.3` is an integer. Write `.3` [EXP-27]': '`0.3`처럼 앞자리가 있는 소수는 정수. `.3`을 쓴다 [EXP-27]',
-  "A dynamic N format built from a `#` binding was reported blocked since 1.21.130 (D-04). `('%.' + $n + 's')` in a variables block expression worked on 1.26.63": "`#` 바인딩으로 만드는 동적 N 서식은 1.21.130부터 막혔다는 보고(D-04). 변수 블록 식의 `('%.' + $n + 's')`는 1.26.63에서 동작했다",
+  'A string divided by an empty string: {src}. The Windows 1.26.70.3 client code never leaves this count, so a freeze is expected (not measured). Make sure the divisor is not empty [NB-736]': '문자열을 빈 문자열로 나눈다: {src}. Windows 1.26.70.3 클라이언트 코드에서는 이 세기가 끝나지 않으므로 멈출 것으로 예상된다(실측 안 함). 나누는 값이 비지 않게 한다 [NB-736]',
   'Server form (action/modal)': '서버 폼 (액션/모달)',
   'Chest screen': '상자 화면',
   'NPC dialogue': 'NPC 대화',

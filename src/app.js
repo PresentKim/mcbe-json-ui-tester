@@ -841,6 +841,7 @@ function runExpr() {
   out.textContent = r.error ? `Json(Null) — ${r.error}` : show(r.value);
   const hints = lintExpression(src);
   if (r.hazards.has('EXP-49')) hints.push(t('Dividing a string by a number freezes the Windows 1.26.65 client. Use `(#v - 0)` first [EXP-49]'));
+  if (r.hazards.has('NB-736')) hints.push(t('A string divided by an empty string: {src}. The Windows 1.26.70.3 client code never leaves this count, so a freeze is expected (not measured). Make sure the divisor is not empty [NB-736]', { src }));
   for (const hint of hints) { const s = document.createElement('span'); s.className = 'hint'; s.textContent = '· ' + hint; out.append(s); }
 }
 for (const ex of EXAMPLES) {

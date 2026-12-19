@@ -71,6 +71,18 @@ test("'%.Ns' cuts UTF-8 bytes, Korean is 3 bytes (EXP-09)", () => {
   assert.equal(show(evaluate("('%.6s' * #h)", c).value), 'Text("가나")');
   assert.equal(show(evaluate("('%.7s' * #h)", c).value), 'Text("가나")');
 });
+test("'%.Ns' reads N from the leading digits (NB-735)", () => {
+  for (const format of ['%.3xs', '%. 3s', '%.+3s']) assert.equal(ev(`('${format}' * 'abcdef')`), 'Text("abc")');
+  for (const format of ['%.s', '%.-3s']) assert.equal(ev(`('${format}' * 'abcdef')`), 'Text("abcdef")');
+});
+test('dividing text by an empty divisor is a freeze hazard (EXP-49, NB-736)', () => {
+  const hazards = (src) => [...evaluate(src, ctx).hazards];
+  assert.deepEqual(hazards('(#x / 2)'), ['EXP-49']);
+  assert.deepEqual(hazards("(#x / '')"), ['NB-736']);
+  assert.deepEqual(hazards("('' / '')"), []);
+  assert.deepEqual(hazards("(#x / 'l')"), []);
+  assert.deepEqual(hazards('(#x / #t)'), []);
+});
 test('string minus removes every occurrence (EXP-12)', () => {
   const c = { prop: () => fromJson(':20:10') };
   assert.equal(show(evaluate("(#t - ':')", c).value), 'Int(2010)');
@@ -93,4 +105,5 @@ test('lint flags non-operators', () => {
   assert.ok(lintExpression('(#a % 3)').length > 0);
   assert.ok(lintExpression('(#a * 1)').length > 0);
   assert.equal(lintExpression("(('%.3s' * #a) = 'abc')").length, 0);
+  assert.equal(lintExpression("(('%.' + #n + 's') * #a)").length, 0);
 });
